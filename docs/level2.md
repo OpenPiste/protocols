@@ -658,7 +658,7 @@ Indicates the current operational state of the scoring apparatus. Published on e
 |-------|---------|
 | `"F"` | Fencing — stopwatch running |
 | `"H"` | Halt — stopwatch stopped, bout in progress |
-| `"P"` | Pause — between periods |
+| `"P"` | Pause — between periods (break); stopwatch running or stopped |
 | `"W"` | Waiting — no active bout |
 | `"E"` | Ending — awaiting ACK from software |
 
@@ -1446,8 +1446,8 @@ The apparatus operates in one of five states at all times. The current state is 
 |-------|---------|
 | **Waiting** (`"W"`) | No active bout. A match may or may not be loaded. The stopwatch may show a scheduled start time. The apparatus is ready to receive match data from software or to begin a bout. |
 | **Fencing** (`"F"`) | The bout is active and the stopwatch is running. The apparatus publishes clock, lights, score, and blade contact messages as events occur. |
-| **Halt** (`"H"`) | The bout is paused. The stopwatch is stopped. The apparatus remains in Active state (see Section 25.2). |
-| **Pause** (`"P"`) | Between periods. The stopwatch is running (counting down the inter-period break). |
+| **Halt** (`"H"`) | The bout is in progress, outside a break between periods, and the stopwatch is stopped. The apparatus remains in Active state (see Section 25.2). |
+| **Pause** (`"P"`) | Between periods (the break). The stopwatch normally counts down the break, but the state is defined by the break, not by the stopwatch: starting or stopping the stopwatch during the break does not leave Pause. |
 | **Ending** (`"E"`) | The apparatus has signalled the end of a match or round and is awaiting ACK or NAK from software. The apparatus remains in this state until it receives a response. |
 
 ### 25.2 Active and Waiting
@@ -1460,9 +1460,16 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 |--------------|-------|--------------------|----|
 | Active (any) | Any change on the apparatus | Publishes affected topics immediately | Active (unchanged) |
 | Active (any) | Software publishes `software/connection` with `"online": true` | Publishes all current state topics in full | Active (unchanged) |
-| Active (any) | Operator presses END | Publishes `apparatus/control` with `"command": "END"`; publishes `apparatus/state` with `"state": "E"` | Ending |
+| Halt | Stopwatch started | Publishes `apparatus/state` with `"state": "F"` | Fencing |
+| Fencing | Stopwatch stopped (halt, hit, or time expired with no break following) | Publishes `apparatus/state` with `"state": "H"` | Halt |
+| Fencing, Halt | A period ends and a break follows | Publishes `apparatus/state` with `"state": "P"` | Pause |
+| Pause | Stopwatch stopped or started during the break | Publishes `apparatus/clock` only | Pause (unchanged) |
+| Pause | Break over (break time expired, or the referee ends the break) | Loads the next period's time; publishes `apparatus/state` with `"state": "H"` | Halt |
+| Halt | Operator presses END | Publishes `apparatus/control` with `"command": "END"`; publishes `apparatus/state` with `"state": "E"` | Ending |
+| Fencing, Pause, Waiting | Operator presses END | Ignored | Unchanged |
 | Ending | Software publishes `software/control` with `"command": "ACK"` | Publishes `apparatus/state` with `"state": "W"` | Waiting |
 | Ending | Software publishes `software/control` with `"command": "NAK"` | Publishes `apparatus/state` with `"state": "H"`; SHOULD display a rejection message (see Section 25.8) | Halt |
+| Ending | Operator tries to start the stopwatch | Ignored (see Section 25.8) | Ending (unchanged) |
 | Ending | Operator presses END again | Publishes `apparatus/control` with `"command": "END"` again; no `apparatus/state` message (see Section 25.8) | Ending (unchanged) |
 | Fencing, Halt, Pause | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Unchanged |
 | Waiting | Software publishes `software/fencers` and `software/match` | Apparatus loads the match data | Waiting |
@@ -1473,6 +1480,7 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 | Waiting | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Waiting |
 
 **Notes:**
+- END is only accepted in Halt. To end a bout, the referee stops the stopwatch first. This also means an END pressed by accident during fencing or during a break never reaches software.
 - NEXT and PREV have no effect while the apparatus is in Active state.
 - When in Active state, any change (score, lights, cards, clock) triggers immediate publication of the affected topic.
 - On receipt of a `software/fencers` or `software/match` message, the apparatus updates its display but does not change state or reset scores. This mirrors EFP1.1 DISP behaviour.
@@ -1516,8 +1524,9 @@ EFP1.1 does not specify what an apparatus does when it receives a NAK. OPP2 make
 **Apparatus behaviour**
 
 - `ACK` and `NAK` are only valid in Ending. In any other state the apparatus MUST ignore them: no state change and no reply. This makes late or duplicate messages harmless.
+- The apparatus MUST NOT start the stopwatch while in Ending. Score, cards and other corrections remain possible.
 - On `NAK` in Ending, the apparatus MUST go to Halt and publish `apparatus/state` with `"state": "H"` — not the state it was in before Ending. Score, cards, clock and all other data stay as they are; the stopwatch stays stopped. The apparatus MUST NOT resend `END` by itself.
-- From Halt the referee either corrects the result and presses END again (Halt → Ending, a new `END` command), or continues the bout (Halt → Fencing when the stopwatch starts). This is why NAK returns to Halt: the stopwatch is stopped and the referee must resolve the refused result before anything else happens.
+- From Halt the referee either corrects the result and presses END again (Halt → Ending, a new `END` command), or continues the bout (Halt → Fencing when the stopwatch starts). This is why NAK returns to Halt: END is only accepted in Halt, so the stopwatch is always stopped in Ending, and the referee must resolve the refused result before anything else happens.
 - On `ACK` in Ending, the apparatus MUST go to Waiting and publish `apparatus/state` with `"state": "W"`.
 - The apparatus SHOULD show the referee that the end was refused, for example "END not accepted" or "Incorrect END".
 - `ACK` and `NAK` carry no reference to a particular `END`. An `ACK` or `NAK` received in Ending always applies to the current ending.
