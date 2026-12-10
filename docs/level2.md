@@ -827,6 +827,7 @@ Published by software when match or competition metadata changes, including roun
   "poule":       "A32",
   "match":       12,
   "round":       1,
+  "periods":     3,
   "scheduled":   "13:15"
 }
 ```
@@ -845,7 +846,8 @@ Published by software when match or competition metadata changes, including roun
 | `phase` | string | M | — | Phase identifier |
 | `poule` | string | M | — | Poule or tableau identifier |
 | `match` | integer | M | — | Match number |
-| `round` | integer | M | `1` | Current round or period (team: 1–9; individual: 1–3) |
+| `round` | integer | M | `1` | Current round or period, from 1 to the number of periods |
+| `periods` | integer | O | see below | Number of periods (rounds) in the bout, e.g. `1` for a pool bout, `3` for an individual DE bout, `9` for a team match |
 | `scheduled` | string | O | — | Scheduled start time as `"HH:MM"` |
 
 **Phase type values:**
@@ -858,6 +860,16 @@ Published by software when match or competition metadata changes, including roun
 | `"classification"` | Classification round |
 
 Additional phase type values may be defined in future revisions without a protocol version change.
+
+**Round and number of periods:**
+
+`type` and `phase_type` do not determine the number of periods: a formula may change (for example a team event fenced over 6 periods instead of 9) without any change to those fields. Software SHOULD therefore send `periods` explicitly.
+
+When `periods` is absent, the apparatus derives it: `9` for a team match (`"T"`), `3` for an individual direct-elimination bout, `1` for an individual pool bout; otherwise the apparatus keeps its own configured value. Values sent by software always take precedence over the apparatus's own configuration or derivation. The apparatus MUST NOT override `type`, `phase_type`, `round` or `periods` received from software with values it derived itself.
+
+On receiving `software/match`, the apparatus takes over `round` as the current period, with the stopwatch set for a fencing period (not a break). This allows a bout to be resumed in the correct period, for example after a transfer to another piste.
+
+The EFP1.1 DISP message (Level 1) has no number-of-periods field. An apparatus receiving a DISP uses `9` when `CompetitionType` is `"T"`. For an individual bout, where DISP does not say whether it is a pool or DE bout, the apparatus keeps its configured value, raised to `3` if `RoundNumber` does not fit in it. Formulas other than these defaults can only be signalled with OPP2.
 
 ---
 
