@@ -1421,8 +1421,8 @@ Published when a control event occurs. This topic is bidirectional — it carrie
 | `"MEDICAL"` | apparatus | Medical timeout granted; `side` and `duration` required |
 | `"RESERVE"` | apparatus or scoresheet | Reserve fencer introduction; `side` required |
 | `"VIDEO_REVIEW_REQUEST"` | apparatus | Fencer requests video review; `side` required |
-| `"ACK"` | software | Approve end of match or round |
-| `"NAK"` | software | Reject end of match or round |
+| `"ACK"` | software | Approve end of match or round — apparatus goes Ending → Waiting; see Section 25.8 |
+| `"NAK"` | software | Reject end of match or round — apparatus goes Ending → Halt; see Section 25.8 |
 | `"VIDEO_REVIEW_GRANTED"` | var | Video review call granted; `side` required |
 | `"VIDEO_REVIEW_DENIED"` | var | Video review call denied; `side` required |
 | `"BEGIN"` | remote | Start the bout |
@@ -1462,13 +1462,15 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 | Active (any) | Software publishes `software/connection` with `"online": true` | Publishes all current state topics in full | Active (unchanged) |
 | Active (any) | Operator presses END | Publishes `apparatus/control` with `"command": "END"`; publishes `apparatus/state` with `"state": "E"` | Ending |
 | Ending | Software publishes `software/control` with `"command": "ACK"` | Publishes `apparatus/state` with `"state": "W"` | Waiting |
-| Ending | Software publishes `software/control` with `"command": "NAK"` | Returns to previous Active state; MAY display rejection message | Halt |
+| Ending | Software publishes `software/control` with `"command": "NAK"` | Publishes `apparatus/state` with `"state": "H"`; SHOULD display a rejection message (see Section 25.8) | Halt |
+| Ending | Operator presses END again | Publishes `apparatus/control` with `"command": "END"` again; no `apparatus/state` message (see Section 25.8) | Ending (unchanged) |
+| Fencing, Halt, Pause | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Unchanged |
 | Waiting | Software publishes `software/fencers` and `software/match` | Apparatus loads the match data | Waiting |
 | Waiting | Software publishes `software/connection` with `"online": true` | Publishes current state topics; if no match loaded, publishes `apparatus/control` with `"command": "NEXT"` | Waiting |
 | Waiting | Remote publishes `remote/control` with `"command": "BEGIN"` | Starts the bout; publishes `apparatus/state` with `"state": "F"` | Fencing |
 | Waiting | Operator presses NEXT | Publishes `apparatus/control` with `"command": "NEXT"` | Waiting |
 | Waiting | Operator presses PREV | Publishes `apparatus/control` with `"command": "PREV"` | Waiting |
-| Waiting | Software publishes `software/control` with `"command": "ACK"` | Ignored | Waiting |
+| Waiting | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Waiting |
 
 **Notes:**
 - NEXT and PREV have no effect while the apparatus is in Active state.
@@ -1506,6 +1508,29 @@ The apparatus publishes `apparatus/clock` once per second while the stopwatch is
 ### 25.7 Reserve fencer
 
 When the referee introduces a reserve fencer, the apparatus publishes `apparatus/control` with `"command": "RESERVE"` and `"side": "left"` or `"right"`. This signal is valid only in team competitions when a reserve fencer has been declared and has not yet been used. Software responds by updating the fencer assignment for subsequent rounds via `software/fencers`.
+
+### 25.8 ACK and NAK handling
+
+EFP1.1 does not specify what an apparatus does when it receives a NAK. OPP2 makes it explicit, so that apparatus and software never have to guess.
+
+**Apparatus behaviour**
+
+- `ACK` and `NAK` are only valid in Ending. In any other state the apparatus MUST ignore them: no state change and no reply. This makes late or duplicate messages harmless.
+- On `NAK` in Ending, the apparatus MUST go to Halt and publish `apparatus/state` with `"state": "H"` — not the state it was in before Ending. Score, cards, clock and all other data stay as they are; the stopwatch stays stopped. The apparatus MUST NOT resend `END` by itself.
+- From Halt the referee either corrects the result and presses END again (Halt → Ending, a new `END` command), or continues the bout (Halt → Fencing when the stopwatch starts). This is why NAK returns to Halt: the stopwatch is stopped and the referee must resolve the refused result before anything else happens.
+- On `ACK` in Ending, the apparatus MUST go to Waiting and publish `apparatus/state` with `"state": "W"`.
+- The apparatus SHOULD show the referee that the end was refused, for example "END not accepted" or "Incorrect END".
+- `ACK` and `NAK` carry no reference to a particular `END`. An `ACK` or `NAK` received in Ending always applies to the current ending.
+- The same rules apply to the end of a team round and the end of a match.
+
+**Software behaviour**
+
+- `ACK` and `NAK` are answers to an `END` command. Software SHOULD send exactly one `ACK` or `NAK` per `END` it receives. It MUST NOT answer `apparatus/state` messages with `NAK`.
+- After a `NAK`, software SHOULD tell its operator why the end was refused.
+
+**Lost messages**
+
+`control` messages are QoS 1 and not retained (see Sections 4.4 and 4.5). If neither `ACK` nor `NAK` reaches the apparatus, it stays in Ending. Pressing END again in Ending MUST make the apparatus publish `END` again. This is a resend, not a state transition: the state stays Ending and no new `apparatus/state` message is published. Software answers the repeated `END` as it would the first one.
 
 ---
 
@@ -2121,7 +2146,7 @@ topic +/scoresheet/# out 1 openpiste/ openpiste/ITA/2026/06/15/eur-champ-2026/
 
 ## 32. Open items
 
-**ACK/NAK state machine.** The full state machine around the Ending state — particularly the exact behaviour when NAK is received mid-bout versus at the end of a team round — is not yet formally specified beyond what is covered in Section 25.
+**ACK/NAK state machine.** ~~Not yet formally specified.~~ Resolved: Section 25.8 defines ACK and NAK handling — ACK Ending → Waiting, NAK Ending → Halt (for team rounds and matches alike), both ignored outside Ending, and END resent when pressed again in Ending.
 
 **JSON Schema.** A machine-readable JSON Schema for all message types is planned as a separate document at `schemas/opp2/` in the OpenPiste repository. Not yet published.
 
