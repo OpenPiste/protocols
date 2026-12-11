@@ -155,7 +155,7 @@ The publisher segment (`apparatus` or `software`) follows the Level 2 topic conv
 | NEXT, PREV | apparatus | `apparatus/efp1` | No |
 | HELLO, DISP, ACK, NAK | software | `software/efp1` | No |
 
-The `{piste_id}` segment matches the Piste field in the EFP1.1 message (field 3). It may be a number, a name, or a colour — whatever the apparatus is configured to use.
+The `{piste_id}` segment matches the Piste field in the EFP1.1 message (field 3). It may be a number, a name, or a colour — whatever the apparatus is configured to use. It must also be valid as one topic segment: not empty, and no slash (`/`), no `#` or `+`, no null character; letters, digits and hyphens are recommended. See Section 5 of the Level 2 document for the full rule.
 
 Examples:
 ```

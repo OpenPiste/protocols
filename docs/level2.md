@@ -270,6 +270,10 @@ openpiste/{piste_id}/{publisher}/{message_type}
 These are the officially-defined roles. A vendor whose component doesn't fit any of
 them may define its own, `x_{vendor_id}_{role}` — see Section 29.5.
 
+**Piste identifier.** The piste identifier is one topic segment. It MUST NOT be empty and MUST NOT contain a slash (`/`), the wildcard characters `#` and `+`, or the null character, because these would change the topic structure or make it invalid. It SHOULD use only letters, digits and hyphens — no spaces. Unlike the cloud identifiers of Section 31.3, it is not required to be lowercase: the same piste identifier is used in the EFP1.1 Piste field (Level 1), where existing installations use names such as `Red`.
+
+*Example:* a piste named `A/B` would produce `openpiste/A/B/apparatus/score` — five segments, with `B` where the publisher belongs. The access control pattern `openpiste/+/apparatus/#` of Section 30.3 no longer matches, and the broker refuses the publication without telling the operator why.
+
 The `{piste_id}` and `{publisher}` segments in the topic are the **authoritative** sources of piste identity and publisher role respectively. Neither is duplicated in the payload. Consumers that need to store these values alongside the payload MUST extract them from the topic at the time of receipt.
 
 Encoding the publisher role in the topic allows subscribers to filter by publisher at the broker level with no payload parsing required. It also maps directly onto broker access control: each publisher role can be restricted to writing only within its own topic namespace (see Section 30).
@@ -992,7 +996,7 @@ Unlike `software/fencers` and `software/match` — which target the scoring appa
 | `bouts[].left` | object | M | — | Left fencer identity — same structure as `left.fencer` in `software/fencers` |
 | `bouts[].right` | object | M | — | Right fencer identity |
 | `bouts[].result` | object | O | `null` | Null or absent until the bout is confirmed (ACK received). Fields: `left_score` (integer), `right_score` (integer), `left_status` (string), `right_status` (string) — same value range as `apparatus/score`. |
-| `bouts[].annotations` | array | O | — | Absent in normal operation. Present only on piste transfer to carry accumulated annotations to the new piste — see below. |
+| `bouts[].annotations` | array | O | — | Absent in normal operation. Present only on piste transfer to carry accumulated annotations to the new piste — see below. Each element has the same structure as an element of `annotations[]` in `scoresheet/record` (Section 18), except that `bout_id` is optional: the enclosing `bouts[]` entry already gives the bout. If `bout_id` is present, it MUST equal that entry's `id`. |
 
 ### Published when
 
@@ -1089,7 +1093,7 @@ On startup or reconnect, the scoresheet follows this sequence:
 1. Subscribe to `software/record` and `scoresheet/record` — the broker delivers both retained messages immediately.
 2. Read `software/record` → extract `slot_id`, bout structure, and any initialisation annotations (present only on a piste transfer).
 3. Read `scoresheet/record` → compare its `slot_id` with the one from `software/record`.
-4. **Match** → restore annotation history from `scoresheet/record`. If `software/record` also carries annotations (piste transfer), merge and deduplicate by `bout_id` + `ts`.
+4. **Match** → restore annotation history from `scoresheet/record`. If `software/record` also carries annotations (piste transfer), merge and deduplicate by `bout_id` + `ts`. For an annotation from `software/record`, `bout_id` is the `id` of the `bouts[]` entry that contains it.
 5. **Mismatch or absent** → clear annotation list; publish a fresh `scoresheet/record` with the new `slot_id` and an empty `annotations` array.
 
 ### Slot change mid-session

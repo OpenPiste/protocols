@@ -494,7 +494,7 @@ Controls competition flow in coordination with competition management software.
 
 `BEGIN` signals to competition management software that the current assigned match is now active on this piste. Requires competition management link.
 
-`END` closes the current match and submits the result to competition management software. The apparatus enters the Ending state (see OpenPiste Level 2 Section 13) and awaits ACK or NAK from the software. Requires competition management link.
+`END` closes the current match and submits the result to competition management software. The apparatus enters the Ending state (see OpenPiste Level 2 Section 25) and awaits ACK or NAK from the software. Requires competition management link.
 
 `NEXT` and its inverse `PREVIOUS` navigate the bout sequence within the current pool or DE table, and advance or step back rounds within a team match. The next match context — fencer identities, weapon, scheduled time, or team round assignment — is pushed to the apparatus by competition management software via OpenPiste Level 2. Requires competition management link.
 
@@ -806,7 +806,7 @@ The VENDOR class (0x7F) provides an escape hatch for non-standard commands witho
 
 **ACK/NAK state machine.** The full state machine around `COMPETITION END` and the Ending state is an open item in the Level 2 specification. OPRCP behaviour in the Ending state defers to that resolution.
 
-**Security.** OPRCP inherits the security considerations of its transport. On MQTT transport, the OpenPiste Level 2 security model applies — see OpenPiste Level 2 Section 24. On UDP transport, no authentication mechanism is currently defined. Remote identity via SYSTEM PING provides basic pairing control but not cryptographic authentication. A formal security specification for OPRCP will be added in a future revision, aligned with the Level 2 security specification.
+**Security.** OPRCP inherits the security considerations of its transport. On MQTT transport, the OpenPiste Level 2 security model applies — see OpenPiste Level 2 Section 30. On UDP transport, no authentication mechanism is currently defined. Remote identity via SYSTEM PING provides basic pairing control but not cryptographic authentication. A formal security specification for OPRCP will be added in a future revision, aligned with the Level 2 security specification.
 
 ---
 
