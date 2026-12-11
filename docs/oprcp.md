@@ -94,6 +94,8 @@ A smart remote that wants to display current apparatus state subscribes to the r
 
 When the transport is MQTT, OPRCP commands are published to a dedicated subtopic within the apparatus topic hierarchy. See Section 8.2 for the topic structure.
 
+**Which devices use OPRCP.** OPRCP is for remote controls that are separate devices from the scoring apparatus and implement this protocol. Level 2 also defines a minimal remote command set in the `control` message (topic `openpiste/{piste_id}/{publisher}/control` with publisher `remote`, Level 2 Section 24) for separate remotes that do not implement OPRCP. An apparatus accepts both; the commands that exist in both sets have the same effect (Level 2 Section 24, "Remote controls"). Buttons or a touchscreen built into the apparatus are not a remote: they are part of the apparatus, and what they cause is published by the apparatus itself (for example `apparatus/control`).
+
 ---
 
 ## 4. Architecture
@@ -115,7 +117,7 @@ OPRCP defines no state response mechanism. The apparatus response to a command i
 
 This has two practical consequences:
 
-- On MQTT transport, a smart remote subscribes to `openpiste/{piste_id}/+` for state updates and publishes to `openpiste/{piste_id}/remote/{remote_id}` for commands. These are separate topic paths.
+- On MQTT transport, a smart remote subscribes to `openpiste/{piste_id}/apparatus/#` for state updates and publishes to `openpiste/{piste_id}/remote/oprcp` for commands. These are separate topic paths.
 - On UDP transport, the apparatus sends a Level 2 JSON state snapshot to the remote's IP address and port after processing any command. The payload format is the same JSON the apparatus publishes to the relevant Level 2 state topics.
 
 If no state update arrives after a command, the cause is transport failure, not command rejection. Smart remote implementations SHOULD display a stale-data indicator after a configurable timeout rather than assuming command success or inferring state from the command itself.
@@ -263,7 +265,7 @@ The JSON encoding maps the binary frame fields to named JSON fields. It is used 
 | cmd | `"cmd"` | string | Command name, e.g. `"START"` |
 | parameter (side) | `"side"` | string | `"left"` or `"right"`, omitted if not applicable |
 | parameter (time) | `"time_s"` or `"time_cs"` | integer | Seconds or centiseconds depending on resolution |
-| parameter (remote ID) | `"remote_id"` | integer | SYSTEM PING only |
+| parameter (remote ID) | `"remote_id"` | integer | SYSTEM PING; on MQTT, every command (Section 8.2) |
 | parameter (settings value) | `"value"` | string or integer | Setting-specific |
 
 Every JSON command also carries the OPRCP protocol identifier and a sequence counter for deduplication:
@@ -516,7 +518,7 @@ Protocol-level commands for remote identity, pairing lifecycle, and capability d
 
 `PING` announces the remote's presence to the apparatus, triggering a state snapshot in response, and carries the remote's identity for pairing. See Section 9 for the full pairing flow.
 
-`CAPABILITY_QUERY` requests the apparatus to publish its capability document to the OpenPiste Level 2 topic `openpiste/{piste_id}/capabilities`. Smart remotes use this to adapt their UI to the apparatus's supported feature set — see Section 10.
+`CAPABILITY_QUERY` requests the apparatus to publish its capability document to the OpenPiste Level 2 topic `openpiste/{piste_id}/apparatus/capabilities`. Smart remotes use this to adapt their UI to the apparatus's supported feature set — see Section 10.
 
 `UNPAIR` releases the current pairing. The apparatus returns to unpaired state and accepts the next PING as a new pairing. This is a sensitive operation. Implementations SHOULD require physical confirmation on the apparatus before acting on UNPAIR, to prevent accidental or deliberate unpairing during a match. See Section 9.6.
 
@@ -592,21 +594,23 @@ OPRCP commands are transport-agnostic. The binary and JSON encodings defined in 
 **Topic structure:**
 
 ```
-openpiste/{piste_id}/remote/{remote_id}
+openpiste/{piste_id}/remote/oprcp
 ```
 
-A remote paired to a specific apparatus publishes commands to the topic for that apparatus's piste ID, under its own remote ID subtopic. The apparatus subscribes to `openpiste/{piste_id}/remote/+` to receive commands from any paired remote.
+A remote paired to a specific apparatus publishes commands to the topic for that apparatus's piste ID. The topic follows the Level 2 structure `openpiste/{piste_id}/{publisher}/{message_type}` (Level 2 Section 5): the publisher is `remote`, the message type is `oprcp`. The remote identifies itself with `"remote_id"` in **every** command payload, not only in SYSTEM PING. The apparatus subscribes to `openpiste/{piste_id}/remote/oprcp`.
 
 ```
-openpiste/3/remote/163        # commands from remote 163 to piste 3
-openpiste/podium/remote/7     # commands from remote 7 to the podium piste
+openpiste/3/remote/oprcp       {"protocol":"OPRCP1","seq":142,"remote_id":163,"class":"CLOCK","cmd":"START"}
+openpiste/podium/remote/oprcp  {"protocol":"OPRCP1","seq":9,"remote_id":7,"class":"SYSTEM","cmd":"PING"}
 ```
+
+`openpiste/{piste_id}/remote/control` (the Level 2 `control` message with publisher `remote`, Level 2 Section 24) is a different topic with a Level 2 payload.
 
 **QoS:** QoS 1 (at least once). Commands MUST NOT be retained.
 
-**State response:** The apparatus publishes state updates to the standard Level 2 topics. The remote subscribes to `openpiste/{piste_id}/+` for state.
+**State response:** The apparatus publishes state updates to the standard Level 2 topics. The remote subscribes to `openpiste/{piste_id}/apparatus/#` for state.
 
-**Pairing:** On MQTT transport, pairing is established by topic and SYSTEM PING. The remote publishes a `SYSTEM PING` on its first connection. The apparatus records the remote ID from the PING payload and restricts command acceptance to that remote's subtopic.
+**Pairing:** On MQTT transport, pairing is established by topic and SYSTEM PING. The remote publishes a `SYSTEM PING` on its first connection. The apparatus records the remote ID from the PING payload and accepts commands only when their `"remote_id"` matches.
 
 ### 8.3 Bluetooth LE
 
@@ -672,7 +676,7 @@ On UDP transport, filtering is by remote ID carried in the PING. On MQTT transpo
 | Transport | Pairing mechanism | Remote ID enforcement |
 |-----------|------------------|----------------------|
 | UDP / AP model | Joining apparatus Wi-Fi AP + SYSTEM PING | By remote ID in PING |
-| MQTT | Topic subscription + SYSTEM PING | By topic path |
+| MQTT | Topic subscription + SYSTEM PING | By `remote_id` in the payload |
 | Bluetooth LE | BLE connection | By connection |
 | Physical buttons | Fixed wiring or static RF channel | Not applicable |
 
@@ -696,7 +700,7 @@ The apparatus MUST NOT act on commands from unrecognised remotes.
 On receiving `SYSTEM CAPABILITY_QUERY`, the apparatus publishes a capability document to the OpenPiste Level 2 topic:
 
 ```
-openpiste/{piste_id}/capabilities
+openpiste/{piste_id}/apparatus/capabilities
 ```
 
 The capability document is a retained JSON object describing the apparatus's supported features. Smart remotes use this to adapt their UI — hiding controls for unsupported features, enabling controls for optional capabilities.
@@ -764,7 +768,7 @@ This section maps every OPRCP command class to the OpenPiste Level 2 topics the 
 
 > **Open item:** The `state` topic values for break states (VIDEO, MEDICAL, EQUIPMENT, OPERATOR, OTHER) are not yet formally defined in OpenPiste Level 2. The current Level 2 state model uses `"H"` (Halt) for any stopped state. Whether break-specific state values should be added to Level 2, or whether break reason is communicated exclusively via the `control` topic, is to be resolved in a future revision. See also OpenPiste Level 2 Section 25.
 
-> **Open item:** The full ACK/NAK state machine triggered by `COMPETITION END` is not yet formally specified in OpenPiste Level 2. OPRCP defers to that specification for the Ending state behaviour. See OpenPiste Level 2 Section 25.
+`COMPETITION BEGIN`, `COMPETITION END`, `MATCH RESET` and `CLOCK START` with the UNDO flag have the same effect as the Level 2 remote commands `BEGIN`, `END`, `RESET` and `HALT`. Their behaviour in each apparatus state, including the ACK/NAK handling after `COMPETITION END`, is defined in OpenPiste Level 2 Sections 25.3 and 25.8.
 
 ---
 

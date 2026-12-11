@@ -316,6 +316,8 @@ openpiste/+/software/connection       # software connection status from all pist
 | `apparatus/medical` | apparatus | 1 | Yes | On medical timeout event or timer update |
 | `apparatus/video_review` or `var/video_review` | apparatus or var | 1 | Yes | On video review request or resolution |
 | `apparatus/control`, `software/control`, `remote/control`, `var/control`, or `scoresheet/control` | apparatus, software, remote, var, or scoresheet | 1 | No | On remote control event |
+| `remote/oprcp` | remote | 1 | No | On an OPRCP command from a remote that implements OPRCP (see the OPRCP document, Section 8.2) |
+| `apparatus/capabilities` | apparatus | 1 | Yes | On an OPRCP `SYSTEM CAPABILITY_QUERY` (see the OPRCP document, Section 10) |
 | `scoresheet/event` | scoresheet | 1 | No | On each new table official annotation (fire-and-forget; see `scoresheet/record` for accumulated state) |
 | `scoresheet/record` | scoresheet | 1 | Yes | Accumulated annotation log for the current slot; updated after each new annotation |
 
@@ -1458,10 +1460,30 @@ Published when a control event occurs. This topic is bidirectional — it carrie
 | `"VIDEO_REVIEW_DENIED"` | var | Video review call denied; `side` required |
 | `"BEGIN"` | remote | Start the bout: Waiting → Halt, without starting the stopwatch; ignored in any other state — see Section 25.3 |
 | `"HALT"` | remote | Call halt: stop the stopwatch, as the apparatus's own stop button — see Section 25.3 |
-| `"RESET"` | remote | Reset the apparatus |
-| `"VALIDATE"` | remote | Confirm end of match |
+| `"RESET"` | remote | Reset the match: score zero, cards, priority and P-cards cleared, UW2F timer reset, stopwatch stopped and set to the period default duration, period counter back to the first period. The match format (number of periods, weapon, match type) and the match and fencer data are kept. A local operation: nothing is sent to software. See Section 25.3 |
+| `"END"` | remote | Request the end of the match, as the apparatus's own END button: accepted only in Halt — see Section 25.3. The apparatus then publishes `apparatus/control` with `"command": "END"` |
 
 Additional command values may be defined in future revisions without a protocol version change.
+
+**`VALIDATE` renamed to `END` [Changed].** Earlier versions defined `"VALIDATE"` for a remote's end-of-match request. It is now `"END"`, the same term used everywhere else. An apparatus SHOULD accept `"VALIDATE"` from `remote/control` as an alias of `"END"`.
+
+### Remote controls
+
+A remote control is a device separate from the scoring apparatus. There are two ways for a remote to send commands over MQTT:
+
+- **`remote/control`** — the minimal command set above (`BEGIN`, `HALT`, `RESET`, `END`) with a Level 2 payload, for remotes that do not implement OPRCP.
+- **`remote/oprcp`** — the OpenPiste Remote Control Protocol (OPRCP), a separate document, with its full command set and pairing.
+
+An apparatus accepts both. The commands that exist in both sets have the same effect:
+
+| `remote/control` | OPRCP |
+|---|---|
+| `BEGIN` | `COMPETITION BEGIN` |
+| `HALT` | `CLOCK START` with the UNDO flag (= `CLOCK STOP`) |
+| `RESET` | `MATCH RESET` |
+| `END` | `COMPETITION END` |
+
+Buttons or a touchscreen built into the apparatus are not a remote control. They are part of the apparatus (a composite device), and what they cause is published by the apparatus itself, for example `apparatus/control` with `"command": "END"`.
 
 ---
 
@@ -1500,17 +1522,20 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 | Fencing, Halt | A period ends and a break follows | Publishes `apparatus/state` with `"state": "P"` | Pause |
 | Pause | Stopwatch stopped or started during the break | Publishes `apparatus/clock` only | Pause (unchanged) |
 | Pause | Break over (break time expired, or the referee ends the break) | Loads the next period's time; publishes `apparatus/state` with `"state": "H"` | Halt |
-| Halt | Operator presses END | Publishes `apparatus/control` with `"command": "END"`; publishes `apparatus/state` with `"state": "E"` | Ending |
-| Fencing, Pause, Waiting | Operator presses END | Ignored | Unchanged |
+| Halt | Operator presses END, or remote publishes `remote/control` with `"command": "END"` | Publishes `apparatus/control` with `"command": "END"`; publishes `apparatus/state` with `"state": "E"` | Ending |
+| Fencing, Pause, Waiting | Operator presses END, or remote publishes `remote/control` with `"command": "END"` | Ignored | Unchanged |
 | Ending | Software publishes `software/control` with `"command": "ACK"` | Publishes `apparatus/state` with `"state": "W"` | Waiting |
 | Ending | Software publishes `software/control` with `"command": "NAK"` | Publishes `apparatus/state` with `"state": "H"`; SHOULD display a rejection message (see Section 25.8) | Halt |
 | Ending | Operator tries to start the stopwatch | Ignored (see Section 25.8) | Ending (unchanged) |
-| Ending | Operator presses END again | Publishes `apparatus/control` with `"command": "END"` again; no `apparatus/state` message (see Section 25.8) | Ending (unchanged) |
+| Ending | Operator presses END again, or remote publishes `remote/control` with `"command": "END"` again | Publishes `apparatus/control` with `"command": "END"` again; no `apparatus/state` message (see Section 25.8) | Ending (unchanged) |
 | Fencing, Halt, Pause | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Unchanged |
 | Waiting | Software publishes `software/fencers` and `software/match` | Apparatus loads the match data | Waiting |
 | Waiting | Software publishes `software/connection` with `"online": true` | Publishes current state topics; if no match loaded, publishes `apparatus/control` with `"command": "NEXT"` | Waiting |
 | Waiting | Operator presses BEGIN, or remote publishes `remote/control` with `"command": "BEGIN"` | Starts the bout; publishes `apparatus/state` with `"state": "H"`. The stopwatch is **not** started: the referee starts it separately | Halt |
 | Halt, Fencing, Pause, Ending | Operator presses BEGIN, or remote publishes `remote/control` with `"command": "BEGIN"` | Ignored | Unchanged |
+| Fencing, Halt, Pause | Operator presses RESET, or remote publishes `remote/control` with `"command": "RESET"` | Resets the match as defined in Section 24 (`RESET`); publishes the affected topics; publishes `apparatus/state` with `"state": "H"` if the state was Fencing or Pause | Halt |
+| Waiting | Operator presses RESET, or remote publishes `remote/control` with `"command": "RESET"` | Resets the match as defined in Section 24 (`RESET`); publishes the affected topics | Waiting |
+| Ending | Operator presses RESET, or remote publishes `remote/control` with `"command": "RESET"` | Ignored: software is deciding on this result | Ending (unchanged) |
 | Waiting | Operator presses NEXT | Publishes `apparatus/control` with `"command": "NEXT"` | Waiting |
 | Waiting | Operator presses PREV | Publishes `apparatus/control` with `"command": "PREV"` | Waiting |
 | Waiting | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Waiting |
@@ -1518,6 +1543,7 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 **Notes:**
 - BEGIN is only accepted in Waiting and leads to Halt, whether it comes from the apparatus or from a remote. Starting the stopwatch is always a separate action of the referee. This matches EFP1.1 and the state after a reboot (Section 4.5).
 - END is only accepted in Halt. To end a bout, the referee stops the stopwatch first. This also means an END pressed by accident during fencing or during a break never reaches software.
+- A remote's END and RESET have exactly the effect of the apparatus's own buttons, as does BEGIN. The same applies to the equivalent OPRCP commands (Section 24, "Remote controls").
 - NEXT and PREV have no effect while the apparatus is in Active state.
 - When in Active state, any change (score, lights, cards, clock) triggers immediate publication of the affected topic.
 - On receipt of a `software/fencers` or `software/match` message, the apparatus updates its display but does not change state or reset scores. This mirrors EFP1.1 DISP behaviour.
