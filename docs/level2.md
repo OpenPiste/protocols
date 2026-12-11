@@ -196,6 +196,10 @@ Connection recovery follows this hierarchy:
 2. If the apparatus reboots, it first reloads state from its own non-volatile memory. Failing that, it reads its own last-known state from the retained apparatus topics on the broker.
 3. Only if neither local nor broker apparatus state is recoverable does the apparatus publish a `NEXT` control command, prompting the CMS to republish `fencers` and `match`.
 
+**State after a reboot.** After a reboot the apparatus MUST start in Waiting, whatever `apparatus/state` was retained before. It MAY restore score, cards, clock, lights, UW2F, fencers and match (case 2 above) and show them, but it MUST NOT resume an Active state by itself: its stopwatch and bout logic have restarted, so no bout can be treated as still live. Once restored, it publishes its state with `"state": "W"`. The referee then continues the bout with BEGIN (Waiting → Halt) and sends the result with END (Halt → Ending), or moves to another bout with NEXT or PREV.
+
+**Reboot during Ending.** `control` is not retained, so an `ACK` or `NAK` that was in flight when the apparatus rebooted is lost; the apparatus comes back in Waiting, still showing the bout. If software had not received the `END`, or had answered it with `NAK`, the bout is still open and the referee ends it again with BEGIN and END. If software had already answered with `ACK`, the bout is already recorded; the referee may still end it again before moving on. Software that receives an `END` for a bout it has already confirmed SHOULD answer with `ACK` again if the result is unchanged, so the apparatus can return to Waiting. If the result differs, software handles it like any other `END` for that bout (for example with `NAK` and a message to its operator).
+
 **blade_contact** is not retained because it is a point-in-time event. A retained blade contact message would cause a late subscriber to receive a contact notification with no way to know it was already resolved.
 
 **control** is not retained because commands are one-shot. A late subscriber must not act on a BEGIN or NEXT command that was issued before it connected.
@@ -1470,6 +1474,7 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 
 | Current state | Event | Apparatus behaviour | New state |
 |--------------|-------|--------------------|----|
+| Any | Apparatus reboots | Restores data as in Section 4.5 (state after a reboot); publishes `apparatus/state` with `"state": "W"` | Waiting |
 | Active (any) | Any change on the apparatus | Publishes affected topics immediately | Active (unchanged) |
 | Active (any) | Software publishes `software/connection` with `"online": true` | Publishes all current state topics in full | Active (unchanged) |
 | Active (any) | Operator presses END | Publishes `apparatus/control` with `"command": "END"`; publishes `apparatus/state` with `"state": "E"` | Ending |
