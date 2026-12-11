@@ -185,6 +185,8 @@ Retained apparatus messages mean the broker holds the last published value for e
 
 **`apparatus/fencers`** (Section 15) is retained, same as every other apparatus-published topic — the apparatus is authoritative, and a late-joining CMS needs its current assignment immediately on reconnect, exactly like `apparatus/score`.
 
+**`apparatus/match`** (Section 16) is retained for the same reason: it is the apparatus's echo of the match it is currently showing. Displays and other subscribers that only read `apparatus/*` get the match context immediately on connect, and the apparatus can recover it after a reboot (case 2 below). It is not an instruction to anyone; `software/match` remains the only way software sets match data.
+
 **`software/score`** is **not retained**, for the same reason as `fencers` and `match`: the apparatus is the sole executor and authority for score, cards, and priority (Section 13), and already must hold this state to drive its own display and enforce the clock interlock. A `software/score` message is a correction pushed *to* the apparatus, not a fact the apparatus should trust arrived unattended — a stale retained correction replayed to a newly connected apparatus with no live CMS behind it could silently overwrite a score the apparatus has been tracking correctly on its own since the message was first published. Making it non-retained means the apparatus only applies a software-originated correction when a CMS is actively publishing it, exactly like `fencers` and `match`. `apparatus/score` is unaffected by this and remains retained, same as every other apparatus-published topic.
 
 **`software/clock`** is **not retained**, for the same reason: the apparatus is the sole real-time authority for its own stopwatch, running start/stop and the clock interlock locally regardless of network presence (Section 11). A `software/clock` message only seeds or corrects the stopwatch's starting value — a one-shot instruction, not a fact the apparatus should adopt unattended from a stale retained replay. A retained `software/clock` left over from an earlier relay reset or piste transfer could otherwise be replayed to a newly connected apparatus and silently reset a clock it has been running correctly on its own since. `apparatus/clock` is unaffected and remains retained and QoS 0, unchanged.
@@ -193,7 +195,7 @@ Retained apparatus messages mean the broker holds the last published value for e
 
 Connection recovery follows this hierarchy:
 1. If the apparatus retains its RAM state (network glitch, no power loss), it republishes its own retained topics on reconnect. No CMS action is needed.
-2. If the apparatus reboots, it first reloads state from its own non-volatile memory. Failing that, it reads its own last-known state from the retained apparatus topics on the broker.
+2. If the apparatus reboots, it first reloads state from its own non-volatile memory. Failing that, it reads its own last-known state from the retained apparatus topics on the broker, including `apparatus/fencers` and `apparatus/match`.
 3. Only if neither local nor broker apparatus state is recoverable does the apparatus publish a `NEXT` control command, prompting the CMS to republish `fencers` and `match`.
 
 **State after a reboot.** After a reboot the apparatus MUST start in Waiting, whatever `apparatus/state` was retained before. It MAY restore score, cards, clock, lights, UW2F, fencers and match (case 2 above) and show them, but it MUST NOT resume an Active state by itself: its stopwatch and bout logic have restarted, so no bout can be treated as still live. Once restored, it publishes its state with `"state": "W"`. The referee then continues the bout with BEGIN (Waiting → Halt) and sends the result with END (Halt → Ending), or moves to another bout with NEXT or PREV.
@@ -303,6 +305,7 @@ openpiste/+/software/connection       # software connection status from all pist
 | `software/fencers` | software | 1 | No | On fencer, coach, or referee identity change |
 | `apparatus/fencers` | apparatus | 1 | Yes | On a referee-initiated left/right swap for the active bout |
 | `software/match` | software | 1 | No | On match or competition metadata change |
+| `apparatus/match` | apparatus | 1 | Yes | On any change to the match the apparatus is showing |
 | `software/record` | software | 1 | Yes | On slot assignment, bout confirmation, confirmed fencer swap, or piste transfer |
 | `apparatus/uw2f` | apparatus | 1 | Yes | On UW2F timer or P-card change |
 | `software/uw2f` | software | 1 | No | On UW2F timer or P-card seeding/correction pushed to the apparatus (piste transfer) |
@@ -810,11 +813,19 @@ Optional fields SHOULD be omitted when not available. Receivers MUST handle thei
 
 ## 16. Message: match
 
-**Topic:** `openpiste/{piste_id}/software/match`
+**Topic:** `openpiste/{piste_id}/software/match` or `openpiste/{piste_id}/apparatus/match`
 **QoS:** 1
-**Retained:** No — see Section 4.5 for rationale.
+**Retained:** `software/match` — No, see Section 4.5 for rationale. `apparatus/match` — Yes, per the default for apparatus-published topics (Section 4.5).
 
 Published by software when match or competition metadata changes, including round changes during team competitions.
+
+**`apparatus/match`** is the apparatus's echo of the match it is currently showing, with the same payload. The apparatus publishes it whenever that match changes:
+- after it accepts a `software/match`, or match data from another protocol (for example an EFP1.1 DISP);
+- after a local change, for example the weapon detected or selected on the apparatus;
+- when it clears the match between bouts (for example after an ACK);
+- when it republishes its retained topics on reconnect.
+
+It exists so that displays, repeaters and late subscribers that only read `apparatus/*` have the current match context without waiting for software, and so that the apparatus can recover the match after a reboot (Section 4.5). Software MUST NOT treat `apparatus/match` as an instruction or as a correction of its own data: software remains the source of match data, and the apparatus is the authority only on what it is currently showing. `apparatus/match` is always a complete message: every mandatory field is present. `weapon`, `type`, `phase_type` and `round` carry the apparatus's current values. Identifying fields the apparatus has no data for, for example between bouts or before any software has connected, are sent as empty strings (`competition`, `phase`, `poule`) or `0` (`match`).
 
 ### Payload
 
