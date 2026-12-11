@@ -180,6 +180,8 @@ openpiste/17/#
 
 The payload is the EFP1.1 message string, exactly as it would have been sent over UDP. UTF-8 encoded. No framing bytes added.
 
+A payload contains **exactly one** EFP1.1 message: it starts with `|EFP1.1|` and ends with the final `%|` of that message, optionally followed by the timestamp of Section 7. A UDP datagram that contains more than one message is split before publishing (Section 8).
+
 Example INFO message:
 ```
 |EFP1.1|INFO|17|efj-eq|1|A32|12|2|10:30|3:00|I|S||H|132|J.Smith|GBR|%|28|P.Martin|FRA|8|V|0|1|1|0|0|N|%|32|B.Panini|ITA|6|D|0|1|0|0|0|N|%|
@@ -287,6 +289,8 @@ The piste identifier for the MQTT topic is extracted from field 3 of the EFP1.1 
 
 Because each direction has its own topic, the bridge never relays a message back to the side that sent it.
 
+**More than one message in a datagram.** EFP1.1 does not forbid a UDP datagram that contains more than one message, and receivers exist that process each `|EFP1.1|` part of a datagram separately. Because a payload contains exactly one message (Section 6), the bridge splits such a datagram at each `|EFP1.1|` tag and publishes every message as a separate payload: on the topic of its own piste, with its own retained flag (Section 4.6) and, if used, its own timestamp (Section 7). In the MQTT → UDP direction, the bridge sends each payload as a separate datagram.
+
 This symmetric design means that MQTT-native subscribers (displays, piste monitors) receive all traffic from both the apparatus and the competition management software, without either needing to be modified.
 
 A reference bridge implementation is available at https://github.com/OpenPiste.
@@ -343,6 +347,7 @@ These limitations are the motivation for Level 2 — the native JSON protocol. L
 |------|--------|
 | May 2026 | First draft: single topic `openpiste/{piste_id}/efp1`, retained. |
 | December 2026 | **Breaking:** split into `apparatus/efp1` and `software/efp1`; only INFO is retained (see the notice at the top and Sections 4.6, 5, 8, 11). |
+| December 2026 | Clarified: a payload contains exactly one EFP1.1 message; a bridge splits a datagram with more than one message (Sections 6, 8). |
 
 ---
 
