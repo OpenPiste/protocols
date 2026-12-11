@@ -28,10 +28,37 @@ This is a working proposal, not a ratified standard. It is published in the hope
 ## EFP1.1 over MQTT
 
 **Version:** Draft
-**Date:** May 2026
+**Date:** May 2026, revised December 2026 (breaking change to the topic structure: see below)
 **Author:** Piet Wauters
 **Repository:** https://github.com/OpenPiste
 **Website:** https://openpiste.org
+
+---
+
+> ## ⚠️ Breaking change — December 2026: one topic split into two
+>
+> **Earlier versions of this document** defined a single topic, `openpiste/{piste_id}/efp1`, used in both directions and retained.
+>
+> **This version** uses one topic per direction, following the Level 2 convention `openpiste/{piste_id}/{publisher}/...`:
+>
+> | Direction | Messages | Topic | Retained |
+> |-----------|----------|-------|----------|
+> | Apparatus → software | INFO | `openpiste/{piste_id}/apparatus/efp1` | **Yes** |
+> | Apparatus → software | NEXT, PREV | `openpiste/{piste_id}/apparatus/efp1` | **No** |
+> | Software → apparatus | HELLO, DISP, ACK, NAK | `openpiste/{piste_id}/software/efp1` | **No** |
+>
+> **Why.** With one retained topic for both directions:
+> - the broker keeps whatever was sent last, often a DISP, ACK or NAK, and replays it to an apparatus when it reconnects: for example a DISP for a bout that is long over, or an old ACK;
+> - every participant receives its own messages back and has to filter them out, and a bridge relaying to UDP sends each side's messages back to itself;
+> - a late-joining display may receive a HELLO or an ACK instead of the current INFO.
+>
+> **What you need to do** if you implemented the single `efp1` topic:
+> - **Apparatus:** publish on `apparatus/efp1` (INFO retained, NEXT/PREV not retained) and subscribe to `software/efp1`.
+> - **Competition management software:** publish on `software/efp1` (not retained) and subscribe to `apparatus/efp1`.
+> - **Displays and other subscribers:** subscribe to `apparatus/efp1`, or to `openpiste/{piste_id}/#` for both directions. Wildcard subscriptions such as `openpiste/#` or `openpiste/{piste_id}/#` keep working unchanged.
+> - **Retained messages left on the old topic:** clear them by publishing an empty retained message to `openpiste/{piste_id}/efp1`.
+>
+> The payload, QoS and the optional timestamp extension are unchanged. Sections 4.6, 5, 8 and 11 have been updated, and the changes are marked **[Changed]**.
 
 ---
 
@@ -99,25 +126,42 @@ Standard MQTT port 1883 (unencrypted) or 8883 (TLS).
 
 QoS 0 (at most once). This matches the original UDP behaviour and the high-frequency nature of INFO messages.
 
-### 4.6 Retained messages
+### 4.6 Retained messages **[Changed]**
 
-Yes. The broker retains the last published message on the topic so a late-joining subscriber immediately receives the current state.
+Only INFO is retained. The apparatus publishes INFO with the retained flag on `apparatus/efp1`, so a late-joining subscriber immediately receives the current state.
+
+NEXT and PREV are published on the same topic **without** the retained flag. A non-retained publish does not replace the retained message, so the broker keeps holding the last INFO.
+
+Messages from the software (HELLO, DISP, ACK, NAK on `software/efp1`) are **not retained**. A retained DISP or ACK would be replayed to an apparatus on every reconnect, long after it stopped being valid. This is the same reasoning as for `software/fencers` and `software/match` in Level 2 (Section 4.5 of the Level 2 document).
+
+*Previously: the single `efp1` topic was retained for all messages.*
 
 ---
 
-## 5. Topic structure
+## 5. Topic structure **[Changed]**
 
 ```
-openpiste/{piste_id}/efp1
+openpiste/{piste_id}/apparatus/efp1     apparatus → software: INFO, NEXT, PREV
+openpiste/{piste_id}/software/efp1      software → apparatus: HELLO, DISP, ACK, NAK
 ```
+
+*Previously: a single topic `openpiste/{piste_id}/efp1` for both directions.*
+
+The publisher segment (`apparatus` or `software`) follows the Level 2 topic convention, `openpiste/{piste_id}/{publisher}/{message_type}`. Each participant subscribes only to the other side's topic, so it never receives its own messages back.
+
+| Message | Sent by | Topic | Retained |
+|---------|---------|-------|----------|
+| INFO | apparatus | `apparatus/efp1` | Yes |
+| NEXT, PREV | apparatus | `apparatus/efp1` | No |
+| HELLO, DISP, ACK, NAK | software | `software/efp1` | No |
 
 The `{piste_id}` segment matches the Piste field in the EFP1.1 message (field 3). It may be a number, a name, or a colour — whatever the apparatus is configured to use.
 
 Examples:
 ```
-openpiste/17/efp1
-openpiste/podium/efp1
-openpiste/rouge/efp1
+openpiste/17/apparatus/efp1
+openpiste/podium/software/efp1
+openpiste/rouge/apparatus/efp1
 ```
 
 To subscribe to all pistes:
@@ -222,24 +266,26 @@ The timestamp reflects the apparatus local clock at the moment the event was det
 
 ---
 
-## 8. Bridging from UDP
+## 8. Bridging from UDP **[Changed]**
 
 A Level 1 bridge is a transparent bidirectional relay between the EFP1.1 UDP network and the MQTT broker. It handles traffic in both directions:
 
 **Apparatus → MQTT (apparatus INFO, NEXT, PREV messages):**
 1. Listen for EFP1.1 UDP datagrams on port 50100.
 2. Optionally append a local timestamp after the final `%` (see Section 7).
-3. Publish the payload to `openpiste/{piste_id}/efp1` on the MQTT broker.
+3. Publish the payload to `openpiste/{piste_id}/apparatus/efp1` on the MQTT broker: INFO with the retained flag, NEXT and PREV without it.
 
 The piste identifier for the MQTT topic is extracted from field 3 of the EFP1.1 message, or may be configured statically.
 
 **Competition management software → MQTT (HELLO, DISP, ACK, NAK messages):**
 1. Listen for EFP1.1 UDP datagrams sent by the competition management software.
-2. Publish the payload to `openpiste/{piste_id}/efp1` on the MQTT broker.
+2. Publish the payload to `openpiste/{piste_id}/software/efp1` on the MQTT broker, without the retained flag.
 
 **MQTT → UDP (for apparatus or software that only speaks UDP):**
-1. Subscribe to `openpiste/{piste_id}/efp1`.
-2. Forward received messages as UDP datagrams to the configured apparatus or software IP address.
+1. For a UDP-only apparatus: subscribe to `openpiste/{piste_id}/software/efp1` and forward the messages as UDP datagrams to the apparatus.
+2. For UDP-only software: subscribe to `openpiste/{piste_id}/apparatus/efp1` and forward the messages as UDP datagrams to the software.
+
+Because each direction has its own topic, the bridge never relays a message back to the side that sent it.
 
 This symmetric design means that MQTT-native subscribers (displays, piste monitors) receive all traffic from both the apparatus and the competition management software, without either needing to be modified.
 
@@ -280,14 +326,23 @@ These limitations are the motivation for Level 2 — the native JSON protocol. L
 |----------|-------|
 | Payload | EFP1.1 string, unchanged |
 | Transport | MQTT 3.1.1 |
-| Topic | `openpiste/{piste_id}/efp1` |
+| Topics **[Changed]** | `openpiste/{piste_id}/apparatus/efp1` (INFO, NEXT, PREV); `openpiste/{piste_id}/software/efp1` (HELLO, DISP, ACK, NAK) |
 | QoS | 0 |
-| Retained | Yes |
+| Retained **[Changed]** | INFO only; NEXT, PREV and all software messages are not retained |
 | Timestamp | Optional — appended after final `%`, 64-bit integer with upper-byte flag |
 | Broker hostname | `openpiste.local` (mDNS, recommended) |
 | Broker port | 1883 (unencrypted) / 8883 (TLS) |
 | NTP | Broker host SHOULD run a local NTP server |
 | Security | Open item — see Section 9 |
+
+---
+
+## 12. Revision history
+
+| Date | Change |
+|------|--------|
+| May 2026 | First draft: single topic `openpiste/{piste_id}/efp1`, retained. |
+| December 2026 | **Breaking:** split into `apparatus/efp1` and `software/efp1`; only INFO is retained (see the notice at the top and Sections 4.6, 5, 8, 11). |
 
 ---
 
