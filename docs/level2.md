@@ -1452,8 +1452,8 @@ Published when a control event occurs. This topic is bidirectional — it carrie
 | `"NAK"` | software | Reject end of match or round — apparatus goes Ending → Halt; see Section 25.8 |
 | `"VIDEO_REVIEW_GRANTED"` | var | Video review call granted; `side` required |
 | `"VIDEO_REVIEW_DENIED"` | var | Video review call denied; `side` required |
-| `"BEGIN"` | remote | Start the bout |
-| `"HALT"` | remote | Call halt |
+| `"BEGIN"` | remote | Start the bout: Waiting → Halt, without starting the stopwatch; ignored in any other state — see Section 25.3 |
+| `"HALT"` | remote | Call halt: stop the stopwatch, as the apparatus's own stop button — see Section 25.3 |
 | `"RESET"` | remote | Reset the apparatus |
 | `"VALIDATE"` | remote | Confirm end of match |
 
@@ -1489,6 +1489,9 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 | Active (any) | Any change on the apparatus | Publishes affected topics immediately | Active (unchanged) |
 | Active (any) | Software publishes `software/connection` with `"online": true` | Publishes all current state topics in full | Active (unchanged) |
 | Halt | Stopwatch started | Publishes `apparatus/state` with `"state": "F"` | Fencing |
+| Fencing | Remote publishes `remote/control` with `"command": "HALT"` | Stops the stopwatch, as the apparatus's own stop button; publishes `apparatus/state` with `"state": "H"` | Halt |
+| Pause | Remote publishes `remote/control` with `"command": "HALT"` | Stops the break stopwatch; publishes `apparatus/clock` only | Pause (unchanged) |
+| Halt, Ending, Waiting | Remote publishes `remote/control` with `"command": "HALT"` | Ignored (the stopwatch is already stopped) | Unchanged |
 | Fencing | Stopwatch stopped (halt, hit, or time expired with no break following) | Publishes `apparatus/state` with `"state": "H"` | Halt |
 | Fencing, Halt | A period ends and a break follows | Publishes `apparatus/state` with `"state": "P"` | Pause |
 | Pause | Stopwatch stopped or started during the break | Publishes `apparatus/clock` only | Pause (unchanged) |
@@ -1502,12 +1505,14 @@ The four states Fencing, Halt, Pause, and Ending are collectively referred to as
 | Fencing, Halt, Pause | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Unchanged |
 | Waiting | Software publishes `software/fencers` and `software/match` | Apparatus loads the match data | Waiting |
 | Waiting | Software publishes `software/connection` with `"online": true` | Publishes current state topics; if no match loaded, publishes `apparatus/control` with `"command": "NEXT"` | Waiting |
-| Waiting | Remote publishes `remote/control` with `"command": "BEGIN"` | Starts the bout; publishes `apparatus/state` with `"state": "F"` | Fencing |
+| Waiting | Operator presses BEGIN, or remote publishes `remote/control` with `"command": "BEGIN"` | Starts the bout; publishes `apparatus/state` with `"state": "H"`. The stopwatch is **not** started: the referee starts it separately | Halt |
+| Halt, Fencing, Pause, Ending | Operator presses BEGIN, or remote publishes `remote/control` with `"command": "BEGIN"` | Ignored | Unchanged |
 | Waiting | Operator presses NEXT | Publishes `apparatus/control` with `"command": "NEXT"` | Waiting |
 | Waiting | Operator presses PREV | Publishes `apparatus/control` with `"command": "PREV"` | Waiting |
 | Waiting | Software publishes `software/control` with `"command": "ACK"` or `"NAK"` | Ignored | Waiting |
 
 **Notes:**
+- BEGIN is only accepted in Waiting and leads to Halt, whether it comes from the apparatus or from a remote. Starting the stopwatch is always a separate action of the referee. This matches EFP1.1 and the state after a reboot (Section 4.5).
 - END is only accepted in Halt. To end a bout, the referee stops the stopwatch first. This also means an END pressed by accident during fencing or during a break never reaches software.
 - NEXT and PREV have no effect while the apparatus is in Active state.
 - When in Active state, any change (score, lights, cards, clock) triggers immediate publication of the affected topic.
