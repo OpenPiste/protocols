@@ -1668,12 +1668,21 @@ Using a single global counter means that no two messages from the same device wi
 
 A consumer tracks the last seen `seq` value per producer (identified by piste ID and publisher segment). If a received message carries a `seq` value already seen from that producer, the message is a duplicate and SHOULD be discarded.
 
-### 27.4 Detecting a new session after reboot
+### 27.4 Detecting a new session
 
-On device reboot the counter resets to a low value (typically 1). A consumer distinguishes a reboot from a wraparound by checking the timestamp:
+The counter of a producer restarts at a low value (typically 1) when the device reboots. A different device that takes over the same piste and publisher (a replacement apparatus, or a piste transfer as in Section 17) also starts its own counter. The consumer must not discard the messages of the new session as duplicates.
 
-- If `seq` resets to a low value AND `ts` has advanced significantly → new session; reset the tracked counter
-- If `seq` wraps from near `0xFFFFFFFF` to near `0` AND `ts` is continuous → wraparound, not a reboot
+The connection message marks the start of a session:
+
+- A producer that has a connection message (`apparatus/connection`, `software/connection`, `var/connection`; Sections 8, 9 and 23) MUST publish it with `"online": true` as its first QoS 1 message each time it connects to the broker.
+- When a consumer receives a connection message with `"online": true`, it sets the tracked value for that producer to the `seq` of that message. Messages that follow are accepted even if their `seq` values are lower than values seen before.
+- A consumer that tracks `seq` for such a producer subscribes to the producer's connection topic.
+
+This test does not need `ts`, and because the connection message is retained, a consumer that connects later also receives it. After a network reconnect without a reboot the counter continues; setting the tracked value to the `seq` of the connection message is then harmless.
+
+A producer without a connection message (for example `remote` or `scoresheet`) has no such signal. For it the consumer uses the timestamp: if `seq` drops to a low value AND `ts` has advanced significantly, it is a new session and the consumer resets the tracked value. If `ts` is absent, the consumer SHOULD accept the message rather than discard it.
+
+A `seq` that goes from near `0xFFFFFFFF` to near `0` without a connection message in between is a wraparound (Section 27.5), not a new session.
 
 ### 27.5 Counter wraparound
 
