@@ -2177,7 +2177,8 @@ openpiste/+/2026/06/15/#                  # everything on June 15th 2026
 openpiste/BEL/2026/06/15/#                # Belgium, June 15th 2026
 openpiste/+/+/+/+/bel-nat-champ-2026/#    # one tournament regardless of date
 openpiste/+/+/+/+/+/+/apparatus/score     # every apparatus score, at every venue in the world
-openpiste/+/+/+/+/+/identity              # every tournament currently on the cloud broker
+openpiste/+/+/+/+/+/identity              # every tournament on the cloud broker, past and running (Section 31.5)
+openpiste/+/2026/06/+/+/identity          # every tournament that started in June 2026
 ```
 
 Note: MQTT wildcards use `+` (single segment) and `#` (all remaining segments). The `*` character is not a valid MQTT wildcard.
@@ -2210,7 +2211,23 @@ A topic segment cannot follow these changes: a bridge rewriting the competition 
 
 ### 31.5 Tournament identity message
 
-The bridge publishes a retained identity message to the cloud broker when the tournament starts, and republishes it whenever the tournament's competition list changes. This serves as the discovery layer — a subscriber can watch `openpiste/+/+/+/+/+/identity` to find all tournaments currently on the cloud broker, or narrow the subscription to a specific country or date range. The identity message SHOULD be cleared (an empty retained payload) when the tournament ends.
+The bridge publishes a retained identity message to the cloud broker when the tournament starts, and republishes it whenever the tournament's competition list changes.
+
+**The identity messages are the catalogue of the cloud broker.** A subscriber to `openpiste/+/+/+/+/+/identity` receives one identity message for every tournament whose data is on the cloud broker, including tournaments that have ended: their results remain available there (for example the Level 3 results). Being on the cloud broker therefore does not mean that a tournament is running. The subscription can be narrowed to a country or a start date with the topic segments (Section 31.3).
+
+**Finding the tournaments that are running now.** Whether a tournament is running follows from its dates: it runs on every day from `start_date` to `end_date`. Only the start date is part of the topic; the end date is only in the payload, and MQTT wildcards cannot select a range of dates. No single subscription therefore returns exactly the running tournaments. A subscriber narrows the search with the topic and decides with the payload:
+
+1. Subscribe to the identity messages of the tournaments that started in the current month and in the previous month. For example, on 3 July 2026:
+   ```
+   openpiste/+/2026/07/+/+/identity
+   openpiste/+/2026/06/+/+/identity
+   ```
+   In January, the previous month is December of the previous year.
+2. Keep the tournaments for which `start_date` ≤ today ≤ `end_date`.
+
+Two months cover every tournament that lasts less than a month, including one that starts at the end of a month and ends in the next: a tournament from 28 June to 5 July is found on 3 July through the June subscription. To search one country only, replace the first `+` by its country code.
+
+**Lifetime.** The identity message stays on the cloud broker as long as the tournament's data stays there, and is removed together with that data (an empty retained payload on each topic). How long data is kept is decided by the operator of the cloud broker; this specification does not define it.
 
 **Topic:** `openpiste/{country}/{year}/{month}/{day}/{tournament_id}/identity`
 **QoS:** 1
@@ -2303,6 +2320,17 @@ topic +/scoresheet/# out 1 openpiste/ openpiste/ITA/2026/06/15/eur-champ-2026/
 **Option A — Manual bridge configuration.** The bridge operator enters the tournament identity once, at setup. Since the configuration is static for the tournament, this is a single step per event.
 
 **Option B — CMS-published identity.** The CMS publishes the tournament identity message (Section 31.5) to a well-known local topic, and a bridge-side component uses it to configure the cloud prefix and republish the identity to the cloud. This keeps the competition list in the identity message in step with the CMS automatically.
+
+### 31.7 Retained messages on the cloud broker
+
+On a local broker, a retained message is in practice the current value: the broker, the apparatus and the subscribers share one network, and an apparatus that disappears is reported by its LWT (Section 4.6). On the cloud broker, a retained message is the **last value relayed from the venue**. If the connection between the venue and the cloud broker is lost, nothing changes on the cloud broker: it keeps the last relayed values, including `apparatus/connection` with `"online": true`.
+
+Retained messages on the cloud broker are therefore a record of the last known state — which is also how the results of a tournament remain available after it has ended — and not proof that a venue or piste is still live. A cloud subscriber determines how current the data is from the data itself:
+
+- whether the tournament is running: from the dates in the identity message (Section 31.5);
+- how recent a value is: from its timestamp `ts` (Section 28). For example, `apparatus/clock` is published every second while the stopwatch runs (Section 11); a clock that reports `"running": true` but receives no new publication for several seconds is no longer current.
+
+When nothing happens on a piste, no new messages are published, whether or not the venue is still connected. The last known state is then still the correct state to show; a subscriber can show when it was last updated.
 
 ---
 
