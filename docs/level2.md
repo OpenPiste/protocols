@@ -1520,6 +1520,8 @@ Published when a control event occurs. This topic is bidirectional — it carrie
 | `command` | string | M | Command name — see defined values below |
 | `side` | string | O | `"left"` or `"right"` — for side-specific commands |
 | `duration` | integer | O | Duration in seconds — for MEDICAL command only |
+| `reason` | string | O | Why software refused the end — for NAK only; see "NAK reasons" below |
+| `message` | string | O | Short free text for the operator — for NAK only; see "NAK reasons" below |
 
 ### Defined command values
 
@@ -1543,6 +1545,32 @@ Published when a control event occurs. This topic is bidirectional — it carrie
 | `"END"` | remote | Request the end of the match, as the apparatus's own END button: accepted only in Halt — see Section 25.3. The apparatus then publishes `apparatus/control` with `"command": "END"` |
 
 Additional command values may be defined in future revisions without a protocol version change.
+
+### NAK reasons
+
+A `NAK` MAY carry a `reason`, so that the referee at the piste can see why the end was refused without walking to the desk. The reason is information only: it never changes how the apparatus handles the `NAK` (Section 25.8).
+
+```json
+{
+  "protocol": "OPP2",
+  "version":  "1.0",
+  "seq":      88,
+  "ts":       1715539260123,
+  "command":  "NAK",
+  "reason":   "tied_score"
+}
+```
+
+| `reason` | Meaning |
+|---|---|
+| `"tied_score"` | The scores are equal and no priority is assigned (Section 25.4) |
+| `"unknown_bout"` | Software has no bout on this piste that matches the one on the apparatus |
+| `"fencer_mismatch"` | An unresolved `apparatus/fencers` mismatch (Section 25.4) |
+| `"other"` | Any other reason; `message` MAY say which |
+
+The reason codes describe a situation, not a rule. Whether a situation is a valid ending is decided by software, which applies the current rules; a refusal that has no code of its own uses `"other"`. Additional reason values may be defined in future revisions without a protocol version change.
+
+A reason code is meant to be turned into text by the apparatus itself, in the language and the length its display allows. `message` is optional free text for cases the code alone does not explain. It SHOULD be short; the apparatus MAY show it, shorten it or ignore it.
 
 **`VALIDATE` renamed to `END` [Changed].** Earlier versions defined `"VALIDATE"` for a remote's end-of-match request. It is now `"END"`, the same term used everywhere else. An apparatus SHOULD accept `"VALIDATE"` from `remote/control` as an alias of `"END"`.
 
@@ -1645,7 +1673,8 @@ checks above, which the apparatus itself has no way to evaluate: an unresolved
 `apparatus/fencers` mismatch (Section 15) — a fencer-identity update that wasn't a
 clean left/right exchange of the currently assigned pair. Software MUST NAK an END in
 this state regardless of how correct the score/priority otherwise looks, since it
-cannot yet be sure which fencer the recorded scores belong to.
+cannot yet be sure which fencer the recorded scores belong to. Its `NAK` SHOULD carry
+`"reason": "fencer_mismatch"` (Section 24, "NAK reasons").
 
 ### 25.5 Score publishing behaviour
 
@@ -1671,6 +1700,7 @@ EFP1.1 does not specify what an apparatus does when it receives a NAK. OPP2 make
 - From Halt the referee either corrects the result and presses END again (Halt → Ending, a new `END` command), or continues the bout (Halt → Fencing when the stopwatch starts). This is why NAK returns to Halt: END is only accepted in Halt, so the stopwatch is always stopped in Ending, and the referee must resolve the refused result before anything else happens.
 - On `ACK` in Ending, the apparatus MUST go to Waiting and publish `apparatus/state` with `"state": "W"`.
 - The apparatus SHOULD show the referee that the end was refused, for example "END not accepted" or "Incorrect END".
+- If the `NAK` carries a `reason` the apparatus knows, it MAY show that reason instead, for example "Tied score". If `reason` is absent or unknown, it shows its generic message. The `reason` and `message` fields never change the state transition above (Section 24, "NAK reasons").
 - `ACK` and `NAK` carry no reference to a particular `END`. An `ACK` or `NAK` received in Ending always applies to the current ending.
 - The same rules apply to the end of a team round and the end of a match.
 
@@ -1678,6 +1708,7 @@ EFP1.1 does not specify what an apparatus does when it receives a NAK. OPP2 make
 
 - `ACK` and `NAK` are answers to an `END` command. Software SHOULD send exactly one `ACK` or `NAK` per `END` it receives. It MUST NOT answer `apparatus/state` messages with `NAK`.
 - After a `NAK`, software SHOULD tell its operator why the end was refused.
+- Software SHOULD include a `reason` in every `NAK` (Section 24, "NAK reasons"), so that the referee sees the same reason as the operator.
 
 **Lost messages**
 
@@ -1853,7 +1884,7 @@ Removing or renaming existing mandatory fields, or changing field types, constit
 
 ### 29.4 Adding enumerated values
 
-New values for `command`, `phase_type`, the `contacts` `type`, and the `{publisher}` topic segment are not breaking changes and do not require a version increment. Receivers that encounter unknown values SHOULD ignore them.
+New values for `command`, `phase_type`, the `contacts` `type`, the `NAK` `reason`, and the `{publisher}` topic segment are not breaking changes and do not require a version increment. Receivers that encounter unknown values SHOULD ignore them.
 
 ### 29.5 Vendor-specific extensions
 
