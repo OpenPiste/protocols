@@ -231,7 +231,8 @@ The 64-bit integer is structured as follows:
 |------------|---------|---------------|
 | `0x00` | NTP — UTC wall clock | Unix epoch milliseconds, NTP synchronised |
 | `0x01` | Session — device boot relative | Milliseconds since device boot (`millis()`) |
-| `0x02`–`0xFF` | Reserved | — |
+| `0x02` | Relay — UTC wall clock at the bridge | Unix epoch milliseconds, NTP synchronised, at the moment the bridge received the message |
+| `0x03`–`0xFF` | Reserved | — |
 
 All timestamps are UTC. No local time, no timezone offsets, no daylight saving adjustments.
 
@@ -245,6 +246,13 @@ uint64_t ts = (uint64_t)epochMillis;
 uint64_t ts = ((uint64_t)0x01 << 56) | (uint64_t)millis();
 ```
 
+**Construction on a bridge (Section 8):**
+
+```cpp
+// receive time at the bridge, NTP synchronised — set upper byte to 0x02
+uint64_t ts = ((uint64_t)0x02 << 56) | (uint64_t)epochMillis;
+```
+
 **Reading on the receiver:**
 
 ```cpp
@@ -252,6 +260,7 @@ uint8_t  flag = (ts >> 56) & 0xFF;
 uint64_t time = ts & 0x00FFFFFFFFFFFFFF;
 // flag == 0x00: time is UTC Unix epoch milliseconds
 // flag == 0x01: time is milliseconds since device boot
+// flag == 0x02: time is UTC Unix epoch milliseconds at the bridge (receive time)
 ```
 
 **Note:** Current Unix epoch milliseconds are approximately `1.7 × 10¹²` (`0x0000018E...` in hex). The upper byte is naturally `0x00` for the foreseeable future, so NTP timestamps require no manipulation at the apparatus.
@@ -264,7 +273,9 @@ A Level 1 subscriber that wishes to consume the timestamp reads the content afte
 
 ### 7.5 Clock source
 
-The timestamp reflects the apparatus local clock at the moment the event was detected — not the moment the message was published to the broker. See Section 4.3 for NTP server recommendations.
+A timestamp with flag `0x00` or `0x01` is added by the apparatus. It reflects the apparatus local clock at the moment the event was detected — not the moment the message was published to the broker. See Section 4.3 for NTP server recommendations.
+
+A bridge (Section 8) cannot know when the apparatus detected the event, because EFP1.1 carries no time. A timestamp added by a bridge therefore uses flag `0x02`: the bridge's NTP-synchronised UTC clock at the moment it received the datagram. It includes the UDP transmission delay and the scheduling delay of the bridge host, for which this specification gives no limit. A receiver that needs event-time accuracy, such as video synchronisation (Section 4.3, Level 2 Section 28.7), SHOULD prefer `0x00` and treat `0x02` as approximate.
 
 ---
 
@@ -274,7 +285,7 @@ A Level 1 bridge is a transparent bidirectional relay between the EFP1.1 UDP net
 
 **Apparatus → MQTT (apparatus INFO, NEXT, PREV messages):**
 1. Listen for EFP1.1 UDP datagrams on port 50100.
-2. Optionally append a local timestamp after the final `%` (see Section 7).
+2. Optionally append a relay timestamp (flag `0x02`) after the final `%` (see Section 7). If the message already carries a timestamp, the bridge leaves it unchanged. A bridge without NTP synchronisation appends no timestamp.
 3. Publish the payload to `openpiste/{piste_id}/apparatus/efp1` on the MQTT broker: INFO with the retained flag, NEXT and PREV without it.
 
 The piste identifier for the MQTT topic is extracted from field 3 of the EFP1.1 message, or may be configured statically.
@@ -348,6 +359,7 @@ These limitations are the motivation for Level 2 — the native JSON protocol. L
 | May 2026 | First draft: single topic `openpiste/{piste_id}/efp1`, retained. |
 | December 2026 | **Breaking:** split into `apparatus/efp1` and `software/efp1`; only INFO is retained (see the notice at the top and Sections 4.6, 5, 8, 11). |
 | December 2026 | Clarified: a payload contains exactly one EFP1.1 message; a bridge splits a datagram with more than one message (Sections 6, 8). |
+| December 2026 | Added timestamp flag `0x02` (relay — UTC at the bridge); a bridge uses it instead of `0x00` (Sections 7.3, 7.5, 8). |
 
 ---
 
