@@ -47,7 +47,7 @@ This is a working proposal, not a ratified standard. It is published in the hope
 9. [Message: software/connection](#9-message-softwareconnection)
 10. [Message: lights](#10-message-lights)
 11. [Message: clock](#11-message-clock)
-12. [Message: blade\_contact](#12-message-blade_contact)
+12. [Contact events: blade\_contact and contacts](#12-contact-events-blade_contact-and-contacts)
 13. [Message: score](#13-message-score)
 14. [Message: state](#14-message-state)
 15. [Message: fencers](#15-message-fencers)
@@ -124,6 +124,7 @@ Level 2 draws on two existing protocols for its design:
 | Msg 8 — UW2F | `uw2f` | Timer and P-cards |
 | Msg 9 — bout control | `control` | Extensible command set |
 | — | `blade_contact` | No RS422-FPA equivalent; blade contact with timestamp |
+| — | `contacts` | No RS422-FPA equivalent; tip, guard and lamé contacts with timestamp |
 | — | `medical` | No RS422-FPA equivalent; medical timeout with countdown timer |
 | — | `video_review` | No RS422-FPA equivalent; full call history and remaining counts |
 | EFP1.1 HELLO | `software/connection` | Software presence announcement; retained |
@@ -172,12 +173,12 @@ See Section 28 for the timestamp encoding convention, including the fallback beh
 
 | QoS | Applied to | Rationale |
 |-----|-----------|-----------|
-| 0 (at most once) | clock, blade_contact | High frequency or latency-critical. A missed clock tick self-corrects within one second. Blade contact retransmission latency would degrade timestamp precision for video sync. |
+| 0 (at most once) | clock, blade_contact, contacts | High frequency or latency-critical. A missed clock tick self-corrects within one second. Contact retransmission latency would degrade timestamp precision for video sync. |
 | 1 (at least once) | all other topics | State changes and commands that must not be silently lost. QoS 1 may deliver duplicates — use the `seq` field to detect them (Section 27). |
 
 ### 4.5 Retained messages
 
-Apparatus-published state topics use retained messages. Software-published topics (`fencers`, `match`, `score`, `clock`, `uw2f`) do **not** use retained messages. `blade_contact` and `control` are also not retained.
+Apparatus-published state topics use retained messages. Software-published topics (`fencers`, `match`, `score`, `clock`, `uw2f`) do **not** use retained messages. `blade_contact`, `contacts` and `control` are also not retained.
 
 Retained apparatus messages mean the broker holds the last published value for every apparatus topic. A subscriber connecting after the apparatus is online immediately receives the current state without waiting for the next publish cycle. Combined with QoS 1 on all state-bearing topics, this eliminates the need for periodic heartbeat resends.
 
@@ -202,7 +203,7 @@ Connection recovery follows this hierarchy:
 
 **Reboot during Ending.** `control` is not retained, so an `ACK` or `NAK` that was in flight when the apparatus rebooted is lost; the apparatus comes back in Waiting, still showing the bout. If software had not received the `END`, or had answered it with `NAK`, the bout is still open and the referee ends it again with BEGIN and END. If software had already answered with `ACK`, the bout is already recorded; the referee may still end it again before moving on. Software that receives an `END` for a bout it has already confirmed SHOULD answer with `ACK` again if the result is unchanged, so the apparatus can return to Waiting. If the result differs, software handles it like any other `END` for that bout (for example with `NAK` and a message to its operator).
 
-**blade_contact** is not retained because it is a point-in-time event. A retained blade contact message would cause a late subscriber to receive a contact notification with no way to know it was already resolved.
+**blade_contact** and **contacts** are not retained because they are point-in-time events. A retained contact message would cause a late subscriber to receive a contact notification with no way to know it was already resolved.
 
 **control** is not retained because commands are one-shot. A late subscriber must not act on a BEGIN or NEXT command that was issued before it connected.
 
@@ -303,6 +304,7 @@ openpiste/+/software/connection       # software connection status from all pist
 | `apparatus/clock` | apparatus | 0 | Yes | Every second while running; on any clock state change |
 | `software/clock` | software | 1 | No | On clock seeding or correction pushed to the apparatus (relay reset, piste transfer) |
 | `apparatus/blade_contact` | apparatus | 0 | No | On blade contact event |
+| `apparatus/contacts` | apparatus | 0 | No | On tip, guard or lamé contact event |
 | `apparatus/score` | apparatus | 1 | Yes | On score, card, or priority change |
 | `software/score` | software | 1 | No | On score, card, or priority correction pushed to the apparatus |
 | `apparatus/state` | apparatus | 1 | Yes | On apparatus state change |
@@ -334,7 +336,7 @@ Every Level 2 message contains the following common fields. They appear first in
 | `seq` | integer | Absent | Mandatory | Global sequence counter — see Section 27 |
 | `ts` | integer | Mandatory | Recommended | Timestamp — see Section 28 |
 
-`ts` is mandatory on QoS 0 messages (clock, blade_contact) and on control messages. It is recommended on all other QoS 1 messages.
+`ts` is mandatory on QoS 0 messages (clock, blade_contact, contacts) and on control messages. It is recommended on all other QoS 1 messages.
 
 Publisher identity is encoded in the topic's `{publisher}` segment and is not present in the payload. See Section 5 for the rationale.
 
@@ -534,7 +536,11 @@ Note: `seq` is absent on QoS 0 messages.
 
 ---
 
-## 12. Message: blade\_contact
+## 12. Contact events: blade\_contact and contacts
+
+Two messages report raw electrical contact events for video and review applications: `blade_contact` (Section 12.1) for contact between the two blades, and `contacts` (Section 12.2) for other contacts of one fencer's weapon. Neither is a hit: hits are reported by `lights` (Section 10).
+
+### 12.1 Message: blade\_contact
 
 **Topic:** `openpiste/{piste_id}/apparatus/blade_contact`
 **QoS:** 0
@@ -567,6 +573,54 @@ QoS 0 is used because retransmission latency would degrade timestamp precision, 
 | `active` | boolean | M | `true` — blade contact detected; `false` — contact cleared |
 
 Note: `seq` is absent on QoS 0 messages.
+
+### 12.2 Message: contacts
+
+**Topic:** `openpiste/{piste_id}/apparatus/contacts`
+**QoS:** 0
+**Retained:** No
+
+Published on contact events of one fencer's weapon other than blade contact, such as a tip that lands on the piste. Like `blade_contact`, this message records the raw electrical event with a precise timestamp, so that a video referee can see, for example, whether a hit in close combat landed on target or on the piste. Scoreboards usually do not show these events.
+
+QoS, retention and semantics are the same as for `blade_contact` (Section 12.1): stateful on/off, one message when the contact begins (`active: true`) and one when it clears (`active: false`), QoS 0 for timestamp precision, not retained. Each combination of `type` and `side` has its own on/off state.
+
+An apparatus publishes only the types it can detect with the weapon in use. A receiver that encounters an unknown `type` value SHOULD ignore the message (Section 29.4).
+
+### Payload
+
+```json
+{
+  "protocol": "OPP2",
+  "version":  "1.0",
+  "ts":       1715539200094,
+  "type":     "tip_piste",
+  "side":     "left",
+  "active":   true
+}
+```
+
+### Fields
+
+| Field | Type | M/O | Description |
+|-------|------|-----|-------------|
+| `protocol` | string | M | Always `"OPP2"` |
+| `version` | string | M | Protocol version |
+| `ts` | integer | M | Timestamp of the contact event — see Section 28 |
+| `type` | string | M | Kind of contact — see values below |
+| `side` | string | M | `"left"` or `"right"`: the fencer whose weapon makes the contact |
+| `active` | boolean | M | `true` — contact detected; `false` — contact cleared |
+
+Note: `seq` is absent on QoS 0 messages.
+
+**Type values:**
+
+| Value | Meaning |
+|-------|---------|
+| `"tip_piste"` | The tip of the weapon of `side` touches the conducting piste |
+| `"tip_guard"` | The tip of the weapon of `side` touches the opponent's guard |
+| `"guard_lame"` | The weapon (guard or blade, which are electrically the same) of `side` touches that fencer's own lamé |
+
+Together these explain why a hit on a guard was registered or not. A hit on the opponent's guard normally registers nothing, neither valid nor non-valid. While that fencer's guard or blade touches their own lamé (`guard_lame`), it extends the valid surface, and a hit on it registers as valid. A review application that sees `tip_guard` from one side and `guard_lame` from the other at the time of a hit can show that the hit was registered through this extension of the valid surface.
 
 ---
 
@@ -1690,7 +1744,7 @@ The 32-bit unsigned counter wraps around after approximately 4.3 billion publish
 
 ### 27.6 QoS 0 messages
 
-`seq` is absent on QoS 0 messages (clock, blade_contact). These messages are inherently lossy by design — the timestamp serves as the primary identity reference for the rare cases where ordering or deduplication matters.
+`seq` is absent on QoS 0 messages (clock, blade_contact, contacts). These messages are inherently lossy by design — the timestamp serves as the primary identity reference for the rare cases where ordering or deduplication matters.
 
 ---
 
@@ -1774,7 +1828,7 @@ Removing or renaming existing mandatory fields, or changing field types, constit
 
 ### 29.4 Adding enumerated values
 
-New values for `command`, `phase_type`, and the `{publisher}` topic segment are not breaking changes and do not require a version increment. Receivers that encounter unknown values SHOULD ignore them.
+New values for `command`, `phase_type`, the `contacts` `type`, and the `{publisher}` topic segment are not breaking changes and do not require a version increment. Receivers that encounter unknown values SHOULD ignore them.
 
 ### 29.5 Vendor-specific extensions
 
