@@ -671,11 +671,13 @@ The apparatus holds score/card/priority state for its own display and clock-inte
 | `right.yellow_card` | boolean | M | `false` | Right fencer yellow card |
 | `right.red_cards` | integer | M | `0` | Right fencer red card count (0–9) |
 | `right.black_card` | boolean | M | `false` | Right fencer black card |
+| `right.round_score` | integer | O | — | Team matches only: right side's score in the current relay — see below |
 | `left.score` | integer | M | `0` | Left fencer score |
 | `left.status` | string | M | `"U"` | Left fencer match status |
 | `left.yellow_card` | boolean | M | `false` | Left fencer yellow card |
 | `left.red_cards` | integer | M | `0` | Left fencer red card count (0–9) |
 | `left.black_card` | boolean | M | `false` | Left fencer black card |
+| `left.round_score` | integer | O | — | Team matches only: left side's score in the current relay — see below |
 | `priority` | string | M | `"N"` | `"N"` none, `"R"` right, `"L"` left |
 
 **Status values:**
@@ -688,6 +690,29 @@ The apparatus holds score/card/priority state for its own display and clock-inte
 | `"A"` | Abandonment |
 | `"E"` | Exclusion |
 | `"DNS"` | Did not show |
+
+### Score of the current relay (team matches)
+
+In a team match, `score` is the team score. `round_score` is the score of each side in the current relay (`round` in `match`, Section 16), so that a display can show both, for example a team score of 29 : 34 and 5 : 12 in the current relay. It is used only in team matches (match `type` `"T"`) and is absent in individual matches.
+
+- `round_score` starts at 0 when the apparatus moves to the next relay.
+- Every change of `score` on the apparatus (hits, penalty hits, corrections by the referee) changes `round_score` of the same side by the same amount.
+- An apparatus that supports `round_score` includes it for both sides in every `apparatus/score` during a team match.
+- In `software/score`, `round_score` is optional. If present, the apparatus takes it over, for example when a bout is transferred to another piste in the middle of a relay. If absent, the apparatus keeps its own `round_score`; software that corrects a score during a team match SHOULD therefore include it.
+- A receiver that finds no `round_score` treats it as unavailable, not as 0.
+
+Team match example (right side only; the left side has the same fields):
+
+```json
+"right": {
+  "score":       34,
+  "round_score": 12,
+  "status":      "U",
+  "yellow_card": false,
+  "red_cards":   0,
+  "black_card":  false
+}
+```
 
 ---
 
