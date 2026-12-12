@@ -78,6 +78,8 @@ The EFP1.1 specification (technical name of the Cyrano protocol, version 1.1, Oc
 
 Implementers who are not familiar with EFP1.1 should read that specification alongside this document.
 
+**Empty fields in a DISP.** The EFP1.1 specification does not say what an apparatus does with a field that is empty in a DISP. OpenPiste reads it as follows: an empty field means "unchanged", and the apparatus keeps its current value. The apparatus does not reset any value by itself when a new bout is installed. Software that installs a new bout therefore sends every value the bout needs explicitly: score, yellow and red cards, P-cards, priority and period. This also lets software carry a value over on purpose. In a team match, for example, an apparatus that reset itself when the fencers change would wipe the score and cards of the match on every relay; software may instead leave the P-cards empty in the later relays so that they carry over.
+
 ---
 
 ## 3. Why MQTT instead of UDP
@@ -360,6 +362,7 @@ These limitations are the motivation for Level 2 — the native JSON protocol. L
 | December 2026 | **Breaking:** split into `apparatus/efp1` and `software/efp1`; only INFO is retained (see the notice at the top and Sections 4.6, 5, 8, 11). |
 | December 2026 | Clarified: a payload contains exactly one EFP1.1 message; a bridge splits a datagram with more than one message (Sections 6, 8). |
 | December 2026 | Added timestamp flag `0x02` (relay — UTC at the bridge); a bridge uses it instead of `0x00` (Sections 7.3, 7.5, 8). |
+| December 2026 | Clarified: an empty field in a DISP means "unchanged"; software sends every value a new bout needs (Section 2). |
 
 ---
 
