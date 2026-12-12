@@ -1715,7 +1715,10 @@ All timestamps are 64-bit unsigned integers. The upper byte (bits 63–56) carri
 |------------|---------|---------------|
 | `0x00` | NTP — UTC wall clock | Unix epoch milliseconds, NTP synchronised |
 | `0x01` | Session — boot relative | Milliseconds since device boot (`millis()`) |
-| `0x02`–`0xFF` | Reserved | — |
+| `0x02` | Relay — UTC wall clock at a bridge | Unix epoch milliseconds, NTP synchronised, at the moment the bridge received the message |
+| `0x03`–`0xFF` | Reserved | — |
+
+`0x02` is used by a Level 1 bridge that adds a timestamp to a message it relays (Level 1 Sections 7 and 8); the table is the same in both documents. A Level 2 apparatus does not use it.
 
 ### 28.4 NTP timestamps
 
