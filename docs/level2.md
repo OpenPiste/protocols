@@ -1118,6 +1118,8 @@ Published by the electronic scoresheet to maintain the authoritative retained lo
 
 This message is the complement to `software/record` (Section 17): the CMS owns bout structure and results; the scoresheet owns the annotation log. The `slot_id` field ties the two together.
 
+**Why the scoresheet is part of Level 2.** The electronic scoresheet is a device at the piste, like the apparatus and the remote control: it works with them and with the CMS in real time, on the piste topics, with its own publisher role. Its annotations are live and can still be corrected while the slot runs. Once the CMS has accepted them, they are part of the tournament record, which the CMS publishes in Level 3; the scoresheet does not publish Level 3 itself. See [How the documents fit together](overview.md), Section 4.
+
 **Relation to `scoresheet/event`:** `scoresheet/event` (Section 22) is a per-event fire-and-forget notification for real-time subscribers such as the CMS. `scoresheet/record` is the accumulated retained state. Both are published on every new annotation. Subscribers that only need the current complete state — a late-joining display, or the scoresheet itself on reconnect — subscribe to `scoresheet/record`. Subscribers that must react to each individual event — such as the CMS storing annotations in a database — subscribe to `scoresheet/event`.
 
 ### Payload
