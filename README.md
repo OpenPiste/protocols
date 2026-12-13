@@ -14,7 +14,7 @@ At the same time, there is a substantial installed base of EFP1.1-compatible app
 
 The **OpenPiste Protocol** is a proposal for a modern, open communication standard for fencing electronics. It covers two kinds of data: the live data of each **piste** (Level 1 or Level 2), and the data of the **tournament** — competitions, athletes, results (Level 3). The level numbers are historical; they do not form a stack. [How the documents fit together](docs/overview.md) explains how the levels relate and where they meet.
 
-**Level 1** addresses the transition. It defines how existing EFP1.1 payloads can be transported over MQTT without any change to the payload itself. A bridge relays messages between the existing UDP network and an MQTT broker. Existing apparatus and software require no modification. New MQTT-native subscribers — displays, piste monitors, video tools — can immediately consume live scoring data from existing infrastructure.
+**Level 1** addresses the transition. It defines how existing EFP1.1 payloads can be transported over MQTT without any change to the payload itself. A bridge relays messages between the existing UDP network and an MQTT broker. Existing apparatus and software require no modification. New MQTT-native subscribers — displays, piste monitors, video tools — can immediately consume live scoring data from existing infrastructure. An intermediate step — EFP1.1 translated into JSON — was considered and rejected; see [Why no intermediate step](#why-no-intermediate-step-between-level-1-and-level-2).
 
 **Level 2** is the destination. It defines a native JSON protocol designed from the ground up for MQTT, drawing on the field semantics of EFP1.1 and the message architecture of RS422-FPA while leaving behind the encoding constraints of both. It uses typed values, purpose-specific messages, retained state, and millisecond-precision timestamps. It is implementable on an ESP32 with standard open source libraries. The OpenPiste Remote Control Protocol (OPRCP) is part of Level 2: the command channel between a remote control and an apparatus.
 
@@ -23,8 +23,6 @@ Level 1 and Level 2 are two ways to carry the same piste data; a piste uses one 
 **Level 3** describes the tournament: its competitions, athletes, pools, tableaus, results and rankings, aligned with the FIE XML standard. It is published by the competition management software, mostly for use outside the venue — results websites, federations, media — and it does not depend on whether the pistes use Level 1 or Level 2. The two kinds of data are joined through shared identifiers: piste, competition, fencer and bout.
 
 This is a working proposal, not a ratified standard. It is published in the hope that it will be useful, reviewed, and improved by the fencing electronics community.
-
-**Remark**: A middle step was considered — parsing EFP1.1 into JSON using the same field names as keys and publishing the result over MQTT. This was discarded for four reasons: it adds no meaningful value over Level 1, since consumers must still understand EFP1.1 field semantics; it requires two parsing steps (CSV at the bridge, JSON at every consumer) making the bridge more complex than necessary; it inherits EFP1.1's structural limitations — string-encoded integers, awkward field names, flat structure — in a format where consumers would reasonably expect clean typed data; and it creates a false impression of a modern protocol while delivering the constraints of a legacy one. Level 1 is honest about what it is. Level 2 makes a clean break. The middle step is neither.
 
 ---
 
@@ -68,6 +66,19 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first issue o
 | Level 3 | Draft | Topic structure and cloud bridging ([#48](https://github.com/OpenPiste/protocols/issues/48)); bout identity shared with Level 2 ([#38](https://github.com/OpenPiste/protocols/issues/38)); JSON Schema |
 
 Open questions and proposals are tracked in the [issues](https://github.com/OpenPiste/protocols/issues).
+
+---
+
+## Why no intermediate step between Level 1 and Level 2
+
+An intermediate step was considered: parsing EFP1.1 into JSON, using the EFP1.1 field names as keys, and publishing the result over MQTT. It was rejected for four reasons:
+
+- It adds no meaningful value over Level 1: consumers must still understand the EFP1.1 field semantics.
+- It requires two parsing steps — CSV at the bridge, JSON at every consumer — which makes the bridge more complex than necessary.
+- It inherits the structural limitations of EFP1.1 — string-encoded integers, awkward field names, a flat structure — in a format where consumers would reasonably expect clean, typed data.
+- It gives the impression of a modern protocol while keeping the constraints of a legacy one.
+
+Level 1 is honest about what it is. Level 2 makes a clean break. The intermediate step would be neither.
 
 ---
 
