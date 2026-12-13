@@ -114,7 +114,7 @@ This means any device on the local network can reach the broker at `openpiste.lo
 
 For larger competition setups with managed switches or multiple VLANs, mDNS may not propagate reliably across network boundaries. In these cases a static IP address or DHCP reservation for the broker is recommended, and the `openpiste.local` hostname may be configured in local DNS.
 
-**Device addresses.** Apart from the broker, no device needs a fixed IP address. DHCP is the normal case. A device is identified on MQTT by the piste identifier in the topic; its identity MUST NOT be derived from its IP address.
+**Device addresses.** No device needs a fixed IP address, except the broker where mDNS is not reliable (see above). DHCP is the normal case. A device is identified on MQTT by the piste identifier in the topic; its identity MUST NOT be derived from its IP address.
 
 Legacy EFP1.1 equipment on UDP is the exception: it often needs a fixed IP address, and that address may also identify the piste. Such equipment can share a network with devices that use DHCP, provided the DHCP range does not overlap the fixed addresses. A bridge (Section 8) may use DHCP itself, but it needs an address in the same subnet as the legacy equipment it serves, or a route to it.
 
@@ -367,7 +367,7 @@ These limitations are the motivation for Level 2 — the native JSON protocol. L
 | December 2026 | Clarified: a payload contains exactly one EFP1.1 message; a bridge splits a datagram with more than one message (Sections 6, 8). |
 | December 2026 | Added timestamp flag `0x02` (relay — UTC at the bridge); a bridge uses it instead of `0x00` (Sections 7.3, 7.5, 8). |
 | December 2026 | Clarified: an empty field in a DISP means "unchanged"; software sends every value a new bout needs (Section 2). |
-| December 2026 | Clarified: only the broker needs a fixed IP address, and a device's identity is never derived from its IP address; added the configurable fallback for the broker address (Section 4.2). |
+| December 2026 | Clarified: no device needs a fixed IP address, except the broker where mDNS is not reliable, and a device's identity is never derived from its IP address; added the configurable fallback for the broker address (Section 4.2). |
 
 ---
 
