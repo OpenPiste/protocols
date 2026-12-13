@@ -161,6 +161,10 @@ Any device on the local network can then reach the broker at `openpiste.local:18
 
 For larger competition setups with managed switches or multiple VLANs, mDNS may not propagate reliably across network boundaries. In these cases a static IP address or DHCP reservation for the broker is recommended, and the `openpiste.local` hostname may be configured in local DNS.
 
+**Device addresses.** Apart from the broker, no device needs a fixed IP address. DHCP is the normal case. A device is identified by the piste identifier and publisher in the topic, and by its credentials where these are used (Section 30); its identity MUST NOT be derived from its IP address.
+
+Legacy equipment with fixed IP addresses can share the same network, provided the DHCP range does not overlap those addresses. See Level 1, Section 4.2.
+
 ### 4.3 NTP
 
 The broker host SHOULD also run a local NTP server. This allows all devices on the network to synchronise their clocks to UTC without requiring internet access. On Linux, `chrony` is recommended — it is lightweight and can serve NTP to local clients while itself operating without an upstream internet time source.
