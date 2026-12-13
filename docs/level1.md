@@ -14,7 +14,7 @@ The world around them has changed. MQTT and JSON are now the lingua franca of co
 
 At the same time, there is a substantial installed base of EFP1.1-compatible apparatus and software. A new protocol that ignores this reality will not be adopted. Migration must be possible without requiring clubs and federations to replace working equipment overnight.
 
-This document introduces the **OpenPiste Protocol**, a proposal for a modern, open communication standard for fencing electronics. It is structured in two levels:
+This document introduces the **OpenPiste Protocol**, a proposal for a modern, open communication standard for fencing electronics. It covers the live data of each piste (Level 1 or Level 2) and the data of the tournament (Level 3); [How the documents fit together](overview.md) explains how they relate. For the piste data there are two levels:
 
 **Level 1** addresses the transition. It defines how existing EFP1.1 payloads can be transported over MQTT without any change to the payload itself. A bridge — a simple piece of software — relays messages between the existing UDP network and an MQTT broker. Existing apparatus and software require no modification. New MQTT-native subscribers (displays, piste monitors, video tools) can immediately consume live scoring data from existing infrastructure. Level 1 is not a long-term target. It is a practical bridge that allows the ecosystem to move at its own pace.
 

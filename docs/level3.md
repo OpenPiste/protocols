@@ -52,6 +52,8 @@ A competition management service that publishes Level 3 data produces a vendor-n
 
 ## 2. Relationship to Level 2
 
+Level 3 is not a layer on top of Level 2. Level 1 and Level 2 carry the live data of each piste; Level 3 carries the data of the tournament in which the pistes take part. The two are separate kinds of data, joined only through shared identifiers (piste, competition, fencer, bout). Level 3 does not depend on the protocol used on the pistes: a competition management system that talks to its apparatus with EFP1.1, directly or as Level 1, can publish Level 3 as well. See [How the documents fit together](overview.md).
+
 Level 2 and Level 3 operate on the same MQTT broker. They use different topic namespaces and address different concerns, but they share infrastructure, common fields, and a deliberate join point.
 
 **Level 2** topics are piste-centric:
@@ -123,7 +125,7 @@ All Level 3 topics use QoS 1 and retained messages. This ensures:
 - Messages survive transient subscriber disconnections without data loss.
 - The broker holds a complete snapshot of competition state at all times.
 
-The `seq` field is present in all Level 3 messages and follows the same convention as Level 2 (Section 21 of Level 2).
+The `seq` field is present in all Level 3 messages and follows the same convention as Level 2 (Section 27 of Level 2).
 
 ### 4.3 Browser access
 
@@ -215,7 +217,7 @@ Every Level 3 message contains the following common fields, following the same c
 |-------|------|-----|---------|-------------|
 | `protocol` | string | M | — | Always `"OPP2"` |
 | `version` | string | M | — | Protocol version — e.g. `"1.0"`. See Section 22. |
-| `seq` | integer | M | — | Global sequence counter — see Level 2 Section 21 |
+| `seq` | integer | M | — | Global sequence counter — see Level 2 Section 27 |
 
 The `ts` field (timestamp) is optional at Level 3. Publication timestamps for competition data are less time-critical than live piste events and are not used for video synchronisation. Implementations MAY include `ts` for audit purposes.
 
@@ -918,7 +920,7 @@ A subscriber needing both the competition context and the live scoring data foll
 3. Construct the Level 2 score subscription: `openpiste/{piste}/apparatus/score`.
 4. The retained score message is immediately available.
 
-A scoreboard needing to show fencer names alongside live score follows the same procedure, additionally subscribing to `openpiste/{piste}/software/fencers`. The `athlete_left_id` and `athlete_right_id` in the match record correspond to the `id` fields in the Level 3 athletes roster (Section 12) and to the `id` fields in the Level 2 fencers message (Section 14 of Level 2).
+A scoreboard needing to show fencer names alongside live score follows the same procedure, additionally subscribing to `openpiste/{piste}/software/fencers`. The `athlete_left_id` and `athlete_right_id` in the match record correspond to the `id` fields in the Level 3 athletes roster (Section 12) and to the `id` fields in the Level 2 fencers message (Section 15 of Level 2).
 
 **Consistency requirement:** Competition management software that publishes both Level 2 and Level 3 data MUST ensure that:
 - The `piste` value in Level 3 match records exactly matches the `{piste_id}` used in the Level 2 topic path for that piste.
@@ -990,7 +992,7 @@ Used in athlete roster, pool results, and ranking entries.
 | `"E"` | E | Épée |
 | `"S"` | S | Sabre |
 
-These values are identical to the `weapon` field in Level 2 match messages (Section 15 of Level 2).
+These values are identical to the `weapon` field in Level 2 match messages (Section 16 of Level 2).
 
 ### 21.4 Domain
 
@@ -1042,7 +1044,7 @@ Note: The FIE XML uses D (Droitier) and G (Gaucher); Level 3 uses R and L for co
 
 Level 3 uses the same versioning model as Level 2. All Level 3 messages carry `"protocol": "OPP2"` and a `"version"` string. The `version` field governs which fields are mandatory for a sender claiming compliance with that version.
 
-Rules for adding fields, breaking changes, and enumerated value extension are identical to those in Level 2 Section 23. In particular:
+Rules for adding fields, breaking changes, and enumerated value extension are identical to those in Level 2 Section 29. In particular:
 
 - New optional fields may be added in a minor revision without a version increment.
 - New enumerated values (status codes, phase types, etc.) may be added without a version increment; receivers MUST ignore unknown values.
