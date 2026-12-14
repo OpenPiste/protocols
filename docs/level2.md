@@ -2193,7 +2193,7 @@ openpiste/BEL/2026/06/15/bel-nat-champ-2026/17/apparatus/lights
 
 on the cloud broker.
 
-A tournament is a collection of competitions held at one venue, and one venue hosts one tournament at a time. The whole prefix is therefore fixed for the lifetime of the tournament: it does not depend on which competition a piste is currently running (Section 31.4). This is what allows the bridge to be a static, native broker bridge configuration (Section 31.6).
+A tournament is a collection of competitions held at one venue. The whole prefix is therefore fixed for the lifetime of the tournament: it does not depend on which competition a piste is currently running (Section 31.4). This is what allows the bridge to be a static, native broker bridge configuration (Section 31.6).
 
 ### 31.3 Rationale for the topic structure
 
