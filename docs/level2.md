@@ -2303,6 +2303,8 @@ Two months cover every tournament that lasts less than a month, including one th
 }
 ```
 
+**Relationship to Level 3.** Where Level 3 is used, the identity message MUST agree with the Level 3 `tournament/meta` and `competition/meta` messages. If they differ, the Level 3 messages are authoritative.
+
 ### 31.5.1 Identity message fields
 
 **Tournament fields:**

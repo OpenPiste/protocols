@@ -953,7 +953,7 @@ openpiste/FRA/2026/04/12/wc-paris-2026/match/de-007   ← cloud
 
 Level 2 Section 31.6 gives a configuration example. The bridge is responsible for authentication to the cloud broker; local devices need no configuration change. The bridge forwards payloads unchanged, including the `software` provenance object (Section 8.1).
 
-For venues that run multiple concurrent tournaments (uncommon but possible), each tournament has a distinct `{tournament_id}` and therefore a distinct topic namespace. There is no ambiguity.
+For venues that run multiple concurrent tournaments (uncommon but possible), each tournament has a distinct `{tournament_id}` and therefore a distinct topic namespace. There is no ambiguity. The bridge then uses one connection per tournament, each relaying all piste topics; a subscriber finds the right piste through the `piste` field of the match message.
 
 **Competition ID uniqueness:** Competition IDs must be unique within a tournament. They need not be globally unique — the `{tournament_id}` prefix in the topic provides global uniqueness. A competition ID of `"mens-epee-individual"` is unambiguous within `wc-paris-2026` even if the same string is used in `bel-senior-champs-2026`.
 

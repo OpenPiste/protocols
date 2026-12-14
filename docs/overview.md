@@ -108,9 +108,7 @@ Level 3 is the data that matters most outside the venue, so it is the main conte
 
 | Question | Issue |
 |---|---|
-| The tournament is described twice: the identity message (Level 2 Section 31.5, published by the bridge) and the Level 3 tournament and competition messages (published by the CMS) | [#48](https://github.com/OpenPiste/protocols/issues/48) |
 | How the bout identity of Level 2 maps to the Level 3 `match_id` | [#38](https://github.com/OpenPiste/protocols/issues/38) |
-| Level 2 Section 31.2 says that one venue runs one tournament at a time; Level 3 Section 20 allows several tournaments at one venue | [#48](https://github.com/OpenPiste/protocols/issues/48) |
 | Level 3 does not carry the confirmed annotations per match (cards with reasons, medical notes, reserve), which a public pool sheet needs | [#53](https://github.com/OpenPiste/protocols/issues/53) |
 | How a pool fenced on several pistes at the same time maps to slots (`software/record` and `scoresheet/record` are per piste) | [#53](https://github.com/OpenPiste/protocols/issues/53) |
 | Who may publish on the cloud broker | [#19](https://github.com/OpenPiste/protocols/issues/19) |
