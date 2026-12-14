@@ -1980,6 +1980,8 @@ own topic namespace:
 | `var` | `openpiste/+/var/#` |
 | `scoresheet` | `openpiste/+/scoresheet/#` |
 
+Level 3 topics have no publisher segment; only `software` publishes them. Where Level 3 is used, the `software` role is also permitted to publish to `openpiste/+/meta`, `openpiste/+/pistes`, `openpiste/+/officials`, `openpiste/+/competition/#` and `openpiste/+/match/+`. No other role may publish there. These patterns do not overlap with any piste topic.
+
 This prevents a misconfigured or compromised remote control from publishing score
 corrections, prevents software from spoofing apparatus connection state, and prevents
 a scoresheet from publishing video review decisions. How a broker implements this
@@ -2191,7 +2193,7 @@ openpiste/BEL/2026/06/15/bel-nat-champ-2026/17/apparatus/lights
 
 on the cloud broker.
 
-A tournament is a collection of competitions held at one venue, and one venue hosts one tournament at a time. The whole prefix is therefore fixed for the lifetime of the tournament: it does not depend on which competition a piste is currently running (Section 31.4). This is what allows the bridge to be a static, native broker bridge configuration (Section 31.6).
+A tournament is a collection of competitions held at one venue. The whole prefix is therefore fixed for the lifetime of the tournament: it does not depend on which competition a piste is currently running (Section 31.4). This is what allows the bridge to be a static, native broker bridge configuration (Section 31.6).
 
 ### 31.3 Rationale for the topic structure
 
@@ -2301,6 +2303,8 @@ Two months cover every tournament that lasts less than a month, including one th
 }
 ```
 
+**Relationship to Level 3.** Where Level 3 is used, the identity message MUST agree with the Level 3 `tournament/meta` and `competition/meta` messages. If they differ, the Level 3 messages are authoritative.
+
 ### 31.5.1 Identity message fields
 
 **Tournament fields:**
@@ -2347,6 +2351,14 @@ topic +/scoresheet/# out 1 openpiste/ openpiste/ITA/2026/06/15/eur-champ-2026/
 ```
 
 `remote_clientid` MUST be unique per venue: many venues bridge to the same cloud broker, and a broker disconnects an existing client when another connects with the same client identifier.
+
+**Level 3.** Level 3 topics already contain the tournament identifier. The bridge replaces the local prefix `openpiste/{tournament_id}/` with the cloud prefix of Section 31.2, so the identifier appears only once:
+
+```
+topic # out 1 openpiste/eur-champ-2026/ openpiste/ITA/2026/06/15/eur-champ-2026/
+```
+
+The local `{tournament_id}` MUST be the same string as the one in the cloud prefix.
 
 **How the tournament information reaches the bridge** remains an open question, with two options:
 

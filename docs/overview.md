@@ -98,21 +98,17 @@ A subscriber that wants both — for example a results website that shows the li
 
 ## 6. Local and cloud
 
-**Local.** At the venue, everything runs on one local MQTT broker: the pistes, the CMS and the local displays. One venue runs one tournament at a time. The local broker needs no internet connection.
+**Local.** At the venue, everything runs on one local MQTT broker: the pistes, the CMS and the local displays. A venue normally runs one tournament at a time; several are possible (Level 3 Section 20). The local broker needs no internet connection.
 
 **Cloud.** For use outside the venue, a bridge relays data from the local broker to a cloud broker, under a prefix that makes the topics unique worldwide: country, start date and tournament (Level 2 Section 31). The devices at the venue do not know that the bridge exists. On the cloud broker, a retained message is the last value relayed, not proof that a venue is still live (Level 2 Section 31.7).
 
-Level 3 is the data that matters most outside the venue, so it is the main content of the cloud. How Level 3 topics are placed on the cloud broker, and how the bridge relays them, is not yet consistent between the documents (Section 7).
+Level 3 is the data that matters most outside the venue, so it is the main content of the cloud. The bridge places it under the same prefix as the piste data of that tournament (Level 2 Section 31.6, Level 3 Section 20).
 
 ## 7. Open questions
 
 | Question | Issue |
 |---|---|
-| Level 3 topics have the same shape as Level 2 piste topics on the local broker: the access control of Level 2 Section 30.3 does not cover them, and a piste and a tournament with the same identifier collide | [#48](https://github.com/OpenPiste/protocols/issues/48) |
-| Level 2 Section 31 and Level 3 Section 20 describe different cloud bridging rules, and the bridge example in Level 2 Section 31.6 does not relay Level 3 | [#48](https://github.com/OpenPiste/protocols/issues/48) |
-| The tournament is described twice: the identity message (Level 2 Section 31.5, published by the bridge) and the Level 3 tournament and competition messages (published by the CMS) | [#48](https://github.com/OpenPiste/protocols/issues/48) |
 | How the bout identity of Level 2 maps to the Level 3 `match_id` | [#38](https://github.com/OpenPiste/protocols/issues/38) |
-| Level 2 Section 31.2 says that one venue runs one tournament at a time; Level 3 Section 20 allows several tournaments at one venue | [#48](https://github.com/OpenPiste/protocols/issues/48) |
 | Level 3 does not carry the confirmed annotations per match (cards with reasons, medical notes, reserve), which a public pool sheet needs | [#53](https://github.com/OpenPiste/protocols/issues/53) |
 | How a pool fenced on several pistes at the same time maps to slots (`software/record` and `scoresheet/record` are per piste) | [#53](https://github.com/OpenPiste/protocols/issues/53) |
 | Who may publish on the cloud broker | [#19](https://github.com/OpenPiste/protocols/issues/19) |
