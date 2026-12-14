@@ -1980,6 +1980,8 @@ own topic namespace:
 | `var` | `openpiste/+/var/#` |
 | `scoresheet` | `openpiste/+/scoresheet/#` |
 
+Level 3 topics have no publisher segment; only `software` publishes them. Where Level 3 is used, the `software` role is also permitted to publish to `openpiste/+/meta`, `openpiste/+/pistes`, `openpiste/+/officials`, `openpiste/+/competition/#` and `openpiste/+/match/+`. No other role may publish there. These patterns do not overlap with any piste topic.
+
 This prevents a misconfigured or compromised remote control from publishing score
 corrections, prevents software from spoofing apparatus connection state, and prevents
 a scoresheet from publishing video review decisions. How a broker implements this
@@ -2347,6 +2349,14 @@ topic +/scoresheet/# out 1 openpiste/ openpiste/ITA/2026/06/15/eur-champ-2026/
 ```
 
 `remote_clientid` MUST be unique per venue: many venues bridge to the same cloud broker, and a broker disconnects an existing client when another connects with the same client identifier.
+
+**Level 3.** Level 3 topics already contain the tournament identifier. The bridge replaces the local prefix `openpiste/{tournament_id}/` with the cloud prefix of Section 31.2, so the identifier appears only once:
+
+```
+topic # out 1 openpiste/eur-champ-2026/ openpiste/ITA/2026/06/15/eur-champ-2026/
+```
+
+The local `{tournament_id}` MUST be the same string as the one in the cloud prefix.
 
 **How the tournament information reaches the bridge** remains an open question, with two options:
 

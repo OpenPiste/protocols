@@ -944,7 +944,14 @@ openpiste/{tournament_id}/match/{match_id}   ← CMS publishes here
 openpiste/{tournament_id}/competition/...    ← CMS publishes here
 ```
 
-**Cloud broker (federation):** The bridge subscribes to all local topics and re-publishes under the same topic paths on the cloud broker. No transformation is required — the topic structure is already globally unique by tournament ID. The bridge is responsible for authentication to the cloud broker; local devices need no configuration change. The bridge forwards payloads unchanged, including the `software` provenance object (Section 8.1).
+**Cloud broker (federation):** The bridge relays Level 3 topics under the same cloud prefix as the piste topics (Level 2 Section 31.2). It replaces `openpiste/{tournament_id}/` with `openpiste/{country}/{year}/{month}/{day}/{tournament_id}/`; the rest of the topic does not change:
+
+```
+openpiste/wc-paris-2026/match/de-007                  ← local
+openpiste/FRA/2026/04/12/wc-paris-2026/match/de-007   ← cloud
+```
+
+Level 2 Section 31.6 gives a configuration example. The bridge is responsible for authentication to the cloud broker; local devices need no configuration change. The bridge forwards payloads unchanged, including the `software` provenance object (Section 8.1).
 
 For venues that run multiple concurrent tournaments (uncommon but possible), each tournament has a distinct `{tournament_id}` and therefore a distinct topic namespace. There is no ambiguity.
 
