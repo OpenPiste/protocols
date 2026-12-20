@@ -166,15 +166,15 @@ openpiste/podium/software/efp1
 openpiste/rouge/apparatus/efp1
 ```
 
-To subscribe to all pistes:
+What each participant subscribes to:
+
 ```
-openpiste/#
+openpiste/{piste_id}/software/efp1    apparatus: the software's messages for its own piste
+openpiste/+/apparatus/efp1            software or display: the apparatus messages of all pistes
+openpiste/{piste_id}/apparatus/efp1   software or display: the apparatus messages of one piste
 ```
 
-To subscribe to a specific piste:
-```
-openpiste/17/#
-```
+Wildcards such as `openpiste/#` or `openpiste/17/#` match both directions. A participant that subscribes to them receives its own messages back, plus all Level 2 traffic. They are meant for monitoring and logging tools, not for an apparatus or software.
 
 ---
 
@@ -363,6 +363,7 @@ These limitations are the motivation for Level 2 — the native JSON protocol. L
 | December 2026 | Clarified: a payload contains exactly one EFP1.1 message; a bridge splits a datagram with more than one message (Sections 6, 8). |
 | December 2026 | Added timestamp flag `0x02` (relay — UTC at the bridge); a bridge uses it instead of `0x00` (Sections 7.3, 7.5, 8). |
 | December 2026 | Clarified: an empty field in a DISP means "unchanged"; software sends every value a new bout needs (Section 2). |
+| December 2026 | Clarified: the subscription examples show what each participant subscribes to; wildcards such as `openpiste/#` also return a participant's own messages (Section 5). |
 
 ---
 
