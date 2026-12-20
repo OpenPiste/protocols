@@ -1994,7 +1994,8 @@ specified — only the restriction itself is normative.
 
 The two provisioning topics of Section 30.5 are outside this table. Unauthenticated
 clients MAY publish to `openpiste/_provision/request` and to nothing else (Section 30.2).
-The provisioning authority (the CMS, Section 30.5) is also permitted to publish to
+The provisioning authority (for now the CMS, Section 30.5; #67 proposes a separate
+authenticator) is also permitted to publish to
 `openpiste/_provision/response/+`; no other role may publish there. With Mosquitto's
 static ACL file, for example:
 
