@@ -112,6 +112,8 @@ The only exception is the provisioning request (Section 8): a component that has
 credential yet MAY publish without authentication to exactly
 `openpiste/_system/provision/request`, and to no other topic.
 
+A closed club network MAY do without authenticated publishing (Section 7, "Open form").
+
 ## 6. Publisher-scoped access control
 
 Each publisher role MUST be restricted, at the broker, to publishing only within its
@@ -172,6 +174,27 @@ publisher role it fills — a native scoresheet application is Tier A; a browser
 apparatus display, were one ever built, would be Tier B. A component capable of Tier A
 MAY always use it regardless of role.
 
+**Open form: a club network without credentials.** On a closed club network, a
+deployment MAY let components publish without credentials. A component still sends the
+request of Section 8, without a code, so that the operator sees it, approves it and
+assigns its piste (`piste_id`). The answer contains no certificate, and the component then
+publishes without one.
+
+The open form identifies components; it does not authenticate them. A `device_id` is only
+what a client says about itself. The open form prevents mistakes, such as a box on the
+wrong piste. It does not protect against anyone on the network: every client can publish
+as any role on any piste. Therefore:
+
+- It MUST be an explicit choice of the operator, never the default and never a fallback
+  when something else fails.
+- It MUST NOT be used on a broker whose data is relayed outside the club, for example by a
+  bridge (Level 2 Section 31): everyone who relies on that data would be exposed.
+- It SHOULD NOT be used at a competition with official results. That decision belongs to
+  the organiser, not to the club that owns the components.
+
+In the open form, the authenticator (here usually the CMS, Section 2) needs no CA. It MAY
+remember a `device_id` and approve it again without asking.
+
 ## 8. Tier A: certificate-based provisioning
 
 **Credential.** A TLS client certificate, signed by the deployment's own CA. The
@@ -210,22 +233,40 @@ After a grant, the component reconnects with its new certificate (Section 12).
 
 | Field | M/O | Description |
 |-------|-----|-------------|
-| `code` | M | Ticket code issued by the authenticator (see "Ticket codes"; how it reaches the operator is out of scope) |
+| `code` | O | Ticket code issued by the authenticator (see "Ticket codes"; how it reaches the operator is out of scope). Absent: the component asks for approval by the operator (see "Approval without a code"). |
 | `role` | M | Publisher role being requested: `apparatus`, `scoresheet`, `remote`, `var`, or a vendor-defined role (Level 2 Section 29.5). The authenticator grants only the roles it is configured to grant. Never `software` or `authenticator`: these receive their credentials when they are installed, not through this exchange. |
-| `device_id` | M | Client-generated opaque id; also the response topic's correlation segment |
+| `device_id` | M | Client-generated opaque id; also the response topic's correlation segment. A component SHOULD use the same one for all its requests. |
 | `device_label` | O | Human-readable description |
-| `csr` | M | PEM-encoded certificate signing request |
+| `csr` | M | PEM-encoded certificate signing request. Only a component that supports nothing but the open form (Section 7) MAY omit it. |
 
 **Response** (published by the authenticator):
 
 ```json
 { "protocol": "OPP2", "version": "1.0", "seq": 2, "ts": 1715539201000,
-  "status": "granted", "role": "apparatus",
+  "status": "granted", "role": "apparatus", "piste_id": "3",
   "cert": "-----BEGIN CERTIFICATE-----...", "ca_cert": "-----BEGIN CERTIFICATE-----..." }
 ```
 
-Failure: `{"status": "denied", "reason": "invalid_or_expired_code"}`. A signed
-certificate is not confidential — broadcasting it to any subscriber discloses nothing
+| Field | M/O | Description |
+|-------|-----|-------------|
+| `status` | M | `granted`, `denied` or `pending` (waiting for the operator, see "Approval without a code") |
+| `role` | M if granted | The role granted |
+| `cert`, `ca_cert` | M if granted | The component's certificate and the deployment CA. Both absent in the open form (Section 7). |
+| `piste_id` | O | If granted: the piste assigned to the component (see "Piste assignment") |
+| `reason` | M if denied | Why the request was denied, see below |
+
+| `reason` | Meaning |
+|---|---|
+| `invalid_or_expired_code` | The code is unknown, already used, expired or disarmed |
+| `role_not_granted` | This authenticator does not grant the requested role |
+| `approval_not_open` | No code was sent, and the operator has not opened a pairing window |
+| `rejected` | The operator refused the request, or it expired without an answer |
+| `too_many_requests` | Too many requests are waiting for approval |
+| `csr_required` | No CSR was sent, and this deployment does not use the open form |
+
+A component MUST treat a reason it does not know as a denial.
+
+A signed certificate is not confidential — broadcasting it to any subscriber discloses nothing
 usable without the private key, which never left the device — so no additional
 access restriction on the response topic is required.
 
@@ -248,6 +289,44 @@ is the only protection of the exchange:
 - A broker MAY limit the message size and publish rate on
   `openpiste/_system/provision/request` against flooding. This is not required, because
   not every broker can do it.
+
+**Approval without a code.** An authenticator MAY accept requests without a code and let
+the operator approve them on its own screen. The operator then does not type anything on
+the component:
+
+- The operator opens a **pairing window**. It MUST close by itself, and SHOULD do so
+  within minutes. Outside a window, the authenticator denies requests without a code
+  (`approval_not_open`).
+- During the window, the authenticator answers `pending` and shows the request to the
+  operator, who approves or rejects it. The component stays connected and waits. If it
+  loses the connection, it sends the same request again, with the same `device_id` and
+  CSR; this is not a new request.
+- Every request MUST be approved by the operator. The authenticator MUST NOT approve one
+  because it knows the `device_id`: anyone can read it on the request topic and use it
+  with a CSR of their own. (In the open form it may, because there is nothing to protect.)
+- **Comparing keys.** `device_id` and `device_label` do not prove which component sent the
+  request. The key does: only the component that made it can use the certificate. The
+  authenticator MUST show the fingerprint of the public key in the CSR (SHA-256 of the DER
+  encoding of its SubjectPublicKeyInfo, in lowercase hexadecimal), at least its first 8
+  digits. A component that sends a request without a code MUST show the same digits, on
+  its display or user interface. The operator approves only if they are equal. The
+  fingerprint is not a secret. A component that cannot show it uses a ticket code.
+- If two waiting requests have the same `device_id`, or show the same digits, the
+  authenticator MUST warn the operator.
+- The authenticator MUST limit the number of waiting requests, and drops them when the
+  window closes (`rejected`). Someone who fills the list can prevent approval, but gains
+  nothing; the operator then uses ticket codes.
+- A request without a code does not count as an invalid code (see "Ticket codes").
+
+The comparison is not needed in the open form.
+
+**Piste assignment.** The operator MAY choose the piste when issuing the code or
+approving the request. The authenticator then sends it as `piste_id`, which follows the
+rules for piste identifiers (Level 2 Section 5). A component that receives a `piste_id`
+SHOULD use it, show it, and store it with the credential of that deployment. This is a
+one-time assignment: it does not prevent the operator from changing the piste on the
+component later. The authenticator SHOULD warn when it assigns an apparatus to a piste
+that already has one.
 
 **First connection.** Before the grant, the component does not have the deployment CA
 (it arrives as `ca_cert` in the response), so it cannot verify the broker on its first
@@ -346,6 +425,17 @@ CRL renewal would mean provisioning every device again. Therefore:
 - A component that holds a credential MUST NOT fall back on its own to publishing
   without one when its authenticated connection fails. Otherwise disturbing that
   connection would be enough to push it onto the open path.
+  This includes an open-form grant (Section 7): a component that holds a credential ignores
+  it. Going back to the open form takes the explicit reset.
+
+**Other ways to control a component.** Access rules on the broker do not help if a
+component also takes commands from anyone in another way, such as a web page that adds a
+hit. Once a component holds a credential, every other network interface through which it
+can be controlled or configured SHOULD be off, limited to the component's own access
+point, or protected by an authentication of its own, such as pairing with one remote. This
+includes Cyrano over UDP, which has no authentication, when the CMS uses the broker.
+Buttons on the component and directly connected remotes are not affected. A component
+without a credential, for example in a club, can stay open.
 
 **Lending a component (recommendation for operators).** When a component leaves its
 owner's custody, for example when it is lent to another event, the owner SHOULD reset it
@@ -365,7 +455,8 @@ role and MAY be part of another product (Section 2).
 **Responsibilities.**
 
 - It holds the deployment CA and its private key, and signs certificates (Section 8).
-- It issues ticket codes and Tier B credentials (Sections 8 and 9).
+- It issues ticket codes and Tier B credentials (Sections 8 and 9), and MAY let the
+  operator approve requests without a code (Section 8).
 - It revokes credentials, and keeps the CRL valid (Section 8).
 - It issues the broker's server certificate (Section 12).
 - It keeps the broker's credentials and access rules up to date.
@@ -392,7 +483,7 @@ role and MAY be part of another product (Section 2).
 | `protocol`, `version`, `seq` | | M | As in every QoS 1 message (omitted in the LWT) |
 | `online` | boolean | M | `true` — running; `false` — offline |
 | `software`, `sw_version` | string | O | Name and version of the implementation |
-| `ca_fingerprint` | string | M | SHA-256 of the DER encoding of the CA certificate, in lowercase hexadecimal |
+| `ca_fingerprint` | string | M | SHA-256 of the DER encoding of the CA certificate, in lowercase hexadecimal. Absent only if there is no CA, in the open form (Section 7). |
 | `provisioning_tiers` | array | O | Tiers it offers, as in Section 15 |
 
 The Last Will is `{"online": false}`, QoS 1, retained, as for the other `connection`
@@ -526,6 +617,11 @@ be treated as a breaking requirement for existing deployments.
   database) — only the wire-level credential shape (client certificate, or MQTT
   username/password), the component profile (Section 12) and the Tier A exchange
   (Section 8) are normative.
+- How a component gets onto the network. Which way fits depends on how a device can be
+  reached. Common ones are USB from a computer (for example Web Serial from a browser
+  page), Bluetooth, a QR code (for example Wi-Fi Easy Connect), a setup access point with a
+  web page, copying the settings from a configured device, and Ethernet. WPS is best
+  avoided: WPA3 networks do not support it, and many routers have it switched off.
 
 ## 17. Open questions
 
@@ -533,12 +629,12 @@ be treated as a breaking requirement for existing deployments.
 |---|---|
 | Level 1 publishing without authentication versus the access rules of Section 6 for the `efp1` topics | [#57](https://github.com/OpenPiste/protocols/issues/57) |
 | Who may publish on the cloud broker, where the patterns of Section 6 do not apply | [#19](https://github.com/OpenPiste/protocols/issues/19) |
-| Approving a component without a ticket code, assigning its piste in the response, local control surfaces once a component is provisioned, and an open form for club networks | [#42](https://github.com/OpenPiste/protocols/issues/42) |
 
 ## 18. Revision history
 
 | Date | Change |
 |---|---|
+| December 2026 | Approval by the operator without a ticket code, piste assignment in the response, and denial reasons (Section 8); the open form for club networks (Section 7); other ways to control a component (Section 10); ways to get a component onto the network (Section 16) ([#42](https://github.com/OpenPiste/protocols/issues/42)). `code` in the request is now optional. |
 | December 2026 | New document. Section 30 of Level 2 moved here (Sections 4–9, 15, 16), with: the authenticator as a separate role, one per deployment (Sections 2, 11); the `_` reservation and the `_system` topics (Section 3); credentials on a component (Section 10); CRL renewal (Section 8); slots (Section 11); the component profile, including verifying the broker by its name (Section 12, [#70](https://github.com/OpenPiste/protocols/issues/70)); broker requirements (Section 13); the broker's lifetime (Section 14) ([#67](https://github.com/OpenPiste/protocols/issues/67)). **Breaking for Tier A implementations:** the provisioning topics changed from `openpiste/_provision/request` and `openpiste/_provision/response/{device_id}` to `openpiste/_system/provision/request` and `openpiste/_system/authenticator/response/{device_id}`. |
 
 ---
