@@ -116,7 +116,7 @@ Level 3 operates on the same MQTT broker as Level 2. All network and protocol st
 
 ### 4.1 Publisher
 
-All Level 3 topics are published by competition management software. There is no `{publisher}` segment in Level 3 topic paths because the publisher role is unambiguous at this layer — competition structure data originates from the competition management system.
+All Level 3 topics are published by competition management software. There is no `{publisher}` segment in Level 3 topic paths because the publisher role is unambiguous at this layer — competition structure data originates from the competition management system. The broker enforces this: only the `software` role may publish Level 3 topics ([deployment document](deployment.md), Section 6).
 
 ### 4.2 QoS and retained messages
 
@@ -298,7 +298,7 @@ The `software` object records which competition management software produced the
 
 The following rules apply:
 
-- Attribution is a recommendation of this protocol. It is not a licence condition and does not grant or restrict access to the data. Access to Level 3 data is governed by the deployment (broker configuration and agreements between organisers, federations, and vendors), not by the protocol.
+- Attribution is a recommendation of this protocol. It is not a licence condition and does not grant or restrict access to the data. Access to Level 3 data is governed by the [deployment](deployment.md) (broker configuration and agreements between organisers, federations, and vendors), not by the protocol.
 - Bridges and relays (Section 20) MUST forward the `software` object unchanged. Software that republishes or transforms Level 3 data MUST NOT replace the `software` object with its own identity.
 - When different competitions within one tournament are run by different software, each competition MAY carry its own `software` object in its `competition/meta` message (Section 11). A `software` object at competition level takes precedence over the tournament-level object for that competition.
 
