@@ -175,6 +175,7 @@ openpiste/{tournament_id}/match/{match_id}
 - All identifiers are strings.
 - Identifiers MUST be unique at their declared scope (competition IDs unique within tournament, match IDs unique within tournament, pool IDs unique within phase).
 - Identifiers SHOULD be URL-safe strings (lowercase letters, digits, hyphens). Spaces and special characters MUST be avoided.
+- A `{tournament_id}` MUST NOT start with an underscore (`_`): `openpiste/_…` is reserved for the deployment ([deployment document](deployment.md), Section 3).
 - Identifiers SHOULD be stable — the same physical entity SHOULD carry the same identifier throughout the event and, ideally, across events. This enables historical linkage and audit.
 
 The `{match_id}` is tournament-scoped (not competition-scoped) because the match assignment topic — which joins competition data to the physical piste — is at tournament level. All tools that track piste assignments need only one subscription pattern: `openpiste/{tournament_id}/match/+`.

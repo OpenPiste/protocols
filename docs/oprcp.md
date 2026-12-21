@@ -810,7 +810,7 @@ The VENDOR class (0x7F) provides an escape hatch for non-standard commands witho
 
 **ACK/NAK state machine.** The full state machine around `COMPETITION END` and the Ending state is an open item in the Level 2 specification. OPRCP behaviour in the Ending state defers to that resolution.
 
-**Security.** OPRCP inherits the security considerations of its transport. On MQTT transport, the OpenPiste Level 2 security model applies — see OpenPiste Level 2 Section 30. On UDP transport, no authentication mechanism is currently defined. Remote identity via SYSTEM PING provides basic pairing control but not cryptographic authentication. A formal security specification for OPRCP will be added in a future revision, aligned with the Level 2 security specification.
+**Security.** OPRCP inherits the security considerations of its transport. On MQTT transport, the OpenPiste security model applies — see the [deployment document](deployment.md). On UDP transport, no authentication mechanism is currently defined. Remote identity via SYSTEM PING provides basic pairing control but not cryptographic authentication. A formal security specification for OPRCP will be added in a future revision, aligned with the Level 2 security specification.
 
 ---
 

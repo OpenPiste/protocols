@@ -71,7 +71,7 @@ The same information therefore often appears on both sides, at different moments
 
 The **electronic scoresheet** follows the same pattern:
 
-- The scoresheet *device* — the table official's tablet — is a participant at the piste and belongs to Level 2. It works with the apparatus and the CMS in real time (`NEXT_SLOT`, `RESERVE`, following a fencer swap), receives its context from `software/record` on the piste topic, and has its own publisher role for access control and provisioning (Level 2 Sections 17, 18, 22 and 30).
+- The scoresheet *device* — the table official's tablet — is a participant at the piste and belongs to Level 2. It works with the apparatus and the CMS in real time (`NEXT_SLOT`, `RESERVE`, following a fencer swap), receives its context from `software/record` on the piste topic, and has its own publisher role for access control and provisioning (Level 2 Sections 17, 18 and 22; [deployment document](deployment.md)).
 - Its *content* — cards with their reasons, medical notes, the results of the bouts — becomes part of the tournament record once the CMS has accepted it. The CMS publishes it in Level 3; the scoresheet never publishes Level 3 itself, so that Level 3 keeps a single publisher whose data has been checked.
 
 **Following a pool from outside the venue.** A spectator who wants to see "the scoresheet" usually means the pool sheet: the matrix with all results and cards. There are two sources:
@@ -79,7 +79,7 @@ The **electronic scoresheet** follows the same pattern:
 - **Live, per piste:** the cloud bridge relays the Level 2 piste topics, including `software/record` and `scoresheet/record` (Level 2 Section 31). This is immediate, but provisional, and covers one piste.
 - **Confirmed, per pool:** Level 3 (`pool/composition`, `pool/results` and the match messages). This is organised per pool, not per piste, so it also covers a pool that is fenced on several pistes at the same time.
 
-Level 3 does not yet carry the confirmed annotations (cards with reasons, medical notes) per match; see Section 7.
+Level 3 does not yet carry the confirmed annotations (cards with reasons, medical notes) per match; see Section 8.
 
 ## 5. Where the two meet: shared identifiers
 
@@ -104,7 +104,22 @@ A subscriber that wants both — for example a results website that shows the li
 
 Level 3 is the data that matters most outside the venue, so it is the main content of the cloud. The bridge places it under the same prefix as the piste data of that tournament (Level 2 Section 31.6, Level 3 Section 20).
 
-## 7. Open questions
+## 7. The deployment
+
+Some rules belong to none of the levels, but to the **deployment**: the broker and
+everything that connects to it, across all pistes, tournaments and levels. They are in
+the [deployment document](deployment.md):
+
+- who may publish what, and the access rules the broker enforces;
+- provisioning: how a component gets the credential it publishes with, and the
+  **authenticator**, the role that issues and revokes these credentials;
+- what the broker and the components must support for this.
+
+The deployment has its own topics under `openpiste/_system/…`. A second topic segment
+that starts with `_` is reserved for the deployment, so no piste or tournament
+identifier starts with `_`, and a bridge never relays these topics to the cloud.
+
+## 8. Open questions
 
 | Question | Issue |
 |---|---|

@@ -161,7 +161,7 @@ The publisher segment (`apparatus` or `software`) follows the Level 2 topic conv
 | NEXT, PREV | apparatus | `apparatus/efp1` | No |
 | HELLO, DISP, ACK, NAK | software | `software/efp1` | No |
 
-The `{piste_id}` segment matches the Piste field in the EFP1.1 message (field 3). It may be a number, a name, or a colour — whatever the apparatus is configured to use. It must also be valid as one topic segment: not empty, and no slash (`/`), no `#` or `+`, no null character; letters, digits and hyphens are recommended. See Section 5 of the Level 2 document for the full rule.
+The `{piste_id}` segment matches the Piste field in the EFP1.1 message (field 3). It may be a number, a name, or a colour — whatever the apparatus is configured to use. It must also be valid as one topic segment: not empty, and no slash (`/`), no `#` or `+`, no null character, and not starting with an underscore (`_`), which is reserved for the deployment; letters, digits and hyphens are recommended. See Section 5 of the Level 2 document for the full rule.
 
 Examples:
 ```
@@ -369,6 +369,7 @@ These limitations are the motivation for Level 2 — the native JSON protocol. L
 | December 2026 | Clarified: an empty field in a DISP means "unchanged"; software sends every value a new bout needs (Section 2). |
 | December 2026 | Clarified: the subscription examples show what each participant subscribes to; wildcards such as `openpiste/#` also return a participant's own messages (Section 5). |
 | December 2026 | Clarified: no device needs a fixed IP address, except the broker where mDNS is not reliable, and a device's identity is never derived from its IP address; added the configurable fallback for the broker address (Section 4.2). |
+| December 2026 | A piste identifier must not start with an underscore (`_`), which is reserved for the deployment ([deployment document](deployment.md), Section 3) (Section 5). |
 
 ---
 
