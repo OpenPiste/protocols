@@ -916,6 +916,8 @@ Published by software when match or competition metadata changes, including roun
 
 It exists so that displays, repeaters and late subscribers that only read `apparatus/*` have the current match context without waiting for software, and so that the apparatus can recover the match after a reboot (Section 4.5). Software MUST NOT treat `apparatus/match` as an instruction or as a correction of its own data: software remains the source of match data, and the apparatus is the authority only on what it is currently showing. `apparatus/match` is always a complete message: every mandatory field is present. `weapon`, `type`, `phase_type` and `round` carry the apparatus's current values. `apparatus/match` also always includes `periods`, with the number of periods the apparatus is using: the value received from software, or the apparatus's own derivation when software sent none (see "Round and number of periods" below). Software can check from it that the apparatus runs the bout in the intended format. Identifying fields the apparatus has no data for, for example between bouts or before any software has connected, are sent as empty strings (`competition`, `phase`, `poule`) or `0` (`match`).
 
+**Identity of a bout.** The fields `competition`, `phase`, `poule` and `match` together identify a bout. Because `competition` is unique within the tournament, so is this combination. Fencer identifiers are not part of it: they can change sides in a swap.
+
 ### Payload
 
 ```json
@@ -1713,6 +1715,7 @@ EFP1.1 does not specify what an apparatus does when it receives a NAK. OPP2 make
 **Software behaviour**
 
 - `ACK` and `NAK` are answers to an `END` command. Software SHOULD send exactly one `ACK` or `NAK` per `END` it receives. It MUST NOT answer `apparatus/state` messages with `NAK`.
+- An `END` always applies to the bout in the retained `apparatus/match` of the same piste (Section 16, "Identity of a bout"); for a team match, `round` gives the round.
 - After a `NAK`, software SHOULD tell its operator why the end was refused.
 - Software SHOULD include a `reason` in every `NAK` (Section 24, "NAK reasons"), so that the referee sees the same reason as the operator.
 
@@ -1971,6 +1974,10 @@ Subscribing is unauthenticated. Any client MAY connect and subscribe to `openpis
 without credentials. Publishing MUST be authenticated, gated per the publisher-scoped
 model below.
 
+The only exception is the provisioning request (Section 30.5): a component that has no
+credential yet MAY publish without authentication to exactly
+`openpiste/_provision/request`, and to no other topic.
+
 ### 30.3 Publisher-scoped access control
 
 Each publisher role MUST be restricted, at the broker, to publishing only within its
@@ -1984,11 +1991,29 @@ own topic namespace:
 | `var` | `openpiste/+/var/#` |
 | `scoresheet` | `openpiste/+/scoresheet/#` |
 
+Level 3 topics have no publisher segment; only `software` publishes them. Where Level 3 is used, the `software` role is also permitted to publish to `openpiste/+/meta`, `openpiste/+/pistes`, `openpiste/+/officials`, `openpiste/+/competition/#` and `openpiste/+/match/+`. No other role may publish there. These patterns do not overlap with any piste topic.
+
 This prevents a misconfigured or compromised remote control from publishing score
 corrections, prevents software from spoofing apparatus connection state, and prevents
 a scoresheet from publishing video review decisions. How a broker implements this
 restriction internally (a static ACL file, a plugin, a database-backed check) is not
 specified — only the restriction itself is normative.
+
+The two provisioning topics of Section 30.5 are outside this table. Unauthenticated
+clients MAY publish to `openpiste/_provision/request` and to nothing else (Section 30.2).
+The provisioning authority (for now the CMS, Section 30.5; #67 proposes a separate
+authenticator) is also permitted to publish to
+`openpiste/_provision/response/+`; no other role may publish there. With Mosquitto's
+static ACL file, for example:
+
+```
+# anonymous clients
+topic read openpiste/#
+topic write openpiste/_provision/request
+
+# in the block of the provisioning authority's user
+topic write openpiste/_provision/response/+
+```
 
 ### 30.4 Provisioning: two tiers by device capability
 
@@ -2028,6 +2053,13 @@ openpiste/_provision/response/{device_id}
 retained (Section 4.5's rationale for `control` applies identically here — a one-shot
 exchange, not state).
 
+**Connection.** A component that is not yet provisioned has no client certificate. It
+connects without one: on port 1883, or with TLS on port 8883 without a client
+certificate. A broker that requires a client certificate on every TLS listener
+therefore needs at least one listener that accepts clients without one (with
+Mosquitto: `per_listener_settings true`, and that listener with `allow_anonymous true`).
+After a grant, the component reconnects with its new certificate.
+
 **Request** (published by the new component):
 
 ```json
@@ -2061,6 +2093,40 @@ Failure: `{"status": "denied", "reason": "invalid_or_expired_code"}`. A signed
 certificate is not confidential — broadcasting it to any subscriber discloses nothing
 usable without the private key, which never left the device — so no additional
 access restriction on the response topic is required.
+
+**Ticket codes.** The request topic is readable by anyone (Section 30.2), so the code
+is the only protection of the exchange:
+
+- The code MUST be issued by the provisioning authority, and armed, before the component
+  sends its request. A code generated or shown by the component itself MUST NOT be
+  used: it would be visible on the request topic before it is armed, and any other
+  client could send its own CSR with it.
+- A code is single-use: the first valid request consumes it. It SHOULD expire within
+  minutes if unused.
+- A request that carries a code already consumed means someone else knew the code. The
+  provisioning authority SHOULD alert the operator, who can revoke the certificate
+  issued for it.
+- The provisioning authority cannot tell senders apart: MQTT does not deliver the
+  sender's client id or address to subscribers, and `device_id` is chosen by the
+  sender. It MUST therefore count failures globally: while any code is armed, it counts
+  requests with an invalid code, and after a small number of them (RECOMMENDED: at
+  most 10) it disarms every armed code. The operator then issues a new one.
+- A broker MAY limit the message size and publish rate on
+  `openpiste/_provision/request` against flooding. This is not required, because not
+  every broker can do it.
+
+**First connection.** Before the grant, the component does not have the deployment CA
+(it arrives as `ca_cert` in the response), so it cannot verify the broker on its first
+connection and trusts the broker it was pointed at. This is accepted under Section 30.1:
+provisioning is an operator-supervised step on a physically secured network. After the
+grant, the component MUST verify the broker's server certificate against the received
+`ca_cert`.
+
+The operator can check that the component received the right CA. The provisioning
+authority SHOULD show the fingerprint of its CA certificate (SHA-256 of the DER
+encoding, in hexadecimal). A component with a display or user interface SHOULD show
+the fingerprint of the `ca_cert` it received, at least its first 16 hexadecimal digits,
+so the operator can compare the two.
 
 **Revocation.** A compliant deployment MUST support revoking a Tier A component's
 access. Revocation SHOULD be implemented via a certificate revocation list (CRL)
@@ -2195,7 +2261,7 @@ openpiste/BEL/2026/06/15/bel-nat-champ-2026/17/apparatus/lights
 
 on the cloud broker.
 
-A tournament is a collection of competitions held at one venue, and one venue hosts one tournament at a time. The whole prefix is therefore fixed for the lifetime of the tournament: it does not depend on which competition a piste is currently running (Section 31.4). This is what allows the bridge to be a static, native broker bridge configuration (Section 31.6).
+A tournament is a collection of competitions held at one venue. The whole prefix is therefore fixed for the lifetime of the tournament: it does not depend on which competition a piste is currently running (Section 31.4). This is what allows the bridge to be a static, native broker bridge configuration (Section 31.6).
 
 ### 31.3 Rationale for the topic structure
 
@@ -2305,6 +2371,8 @@ Two months cover every tournament that lasts less than a month, including one th
 }
 ```
 
+**Relationship to Level 3.** Where Level 3 is used, the identity message MUST agree with the Level 3 `tournament/meta` and `competition/meta` messages. If they differ, the Level 3 messages are authoritative.
+
 ### 31.5.1 Identity message fields
 
 **Tournament fields:**
@@ -2351,6 +2419,14 @@ topic +/scoresheet/# out 1 openpiste/ openpiste/ITA/2026/06/15/eur-champ-2026/
 ```
 
 `remote_clientid` MUST be unique per venue: many venues bridge to the same cloud broker, and a broker disconnects an existing client when another connects with the same client identifier.
+
+**Level 3.** Level 3 topics already contain the tournament identifier. The bridge replaces the local prefix `openpiste/{tournament_id}/` with the cloud prefix of Section 31.2, so the identifier appears only once:
+
+```
+topic # out 1 openpiste/eur-champ-2026/ openpiste/ITA/2026/06/15/eur-champ-2026/
+```
+
+The local `{tournament_id}` MUST be the same string as the one in the cloud prefix.
 
 **How the tournament information reaches the bridge** remains an open question, with two options:
 
