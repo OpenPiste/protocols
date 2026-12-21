@@ -85,7 +85,7 @@ A JSON Schema for machine validation of all message types is maintained as a sep
 
 What follows are the goals OPP2 is designed around, not a list of implementation facts. Each one states the problem first — why MQTT, JSON, and topic-based routing were the right tools, not just the tools at hand, and why every one of them was chosen to keep independent implementers genuinely independent.
 
-**No component may assume vendor-specific behaviour from any other.** Apparatus, scoreboards, remote controls, scoresheets, and the CMS itself are built by independent, uncoordinated implementers — a club may run one vendor's apparatus against a different vendor's scoreboard against a third party's CMS, several of them meeting for the first time on competition day. Nothing in OPP2 may quietly assume a specific implementation of any *other* component, including the broker itself: leaning on one broker's proprietary management API, one CMS's particular login scheme, or one apparatus's undocumented timing quirk would silently break that promise for whoever chose differently. This is, concretely, why the security model (Section 30) is built entirely from standard MQTT/TLS primitives — usernames and passwords, client certificates, ordinary broker ACLs — rather than any single broker's dynamic-user-management plugin: a mechanism only one vendor ships is not actually part of the protocol, however convenient it is in a single-vendor deployment. The same principle already governs the wire format itself (Section 1): any apparatus manufacturer, software developer, club, or federation can implement OPP2 without needing to coordinate with, or even be aware of, anyone else's implementation.
+**No component may assume vendor-specific behaviour from any other.** Apparatus, scoreboards, remote controls, scoresheets, and the CMS itself are built by independent, uncoordinated implementers — a club may run one vendor's apparatus against a different vendor's scoreboard against a third party's CMS, several of them meeting for the first time on competition day. Nothing in OPP2 may quietly assume a specific implementation of any *other* component, including the broker itself: leaning on one broker's proprietary management API, one CMS's particular login scheme, or one apparatus's undocumented timing quirk would silently break that promise for whoever chose differently. This is, concretely, why the security model ([deployment document](deployment.md)) is built entirely from standard MQTT/TLS primitives — usernames and passwords, client certificates, ordinary broker ACLs — rather than any single broker's dynamic-user-management plugin: a mechanism only one vendor ships is not actually part of the protocol, however convenient it is in a single-vendor deployment. The same principle already governs the wire format itself (Section 1): any apparatus manufacturer, software developer, club, or federation can implement OPP2 without needing to coordinate with, or even be aware of, anyone else's implementation.
 
 **Designed to evolve without breaking what is already deployed.** A fencing venue accumulates equipment purchased years apart, from vendors with no way to plan around each other's release schedules: apparatus fielded today must keep working when next year's scoreboard joins the same piste, and next year's apparatus must not confuse today's scoreboard. This is the actual reason OPP2 is JSON rather than a compact positional or binary encoding — every field is named, so a receiver silently ignores fields it doesn't recognise and a sender may omit a field a receiver doesn't require, with neither side needing to change (Section 29). New message types, new enumerated values, and new control commands (Section 24) are added the same way: additively, never by repurposing or renumbering something already in the field. Typed values — integers as integers, booleans as booleans, no numeric-string encoding — fall out of choosing JSON at all; they are a side effect of this decision, not the reason for it.
 
@@ -99,7 +99,7 @@ What follows are the goals OPP2 is designed around, not a list of implementation
 
 **Topic-based identity and routing.** The piste identifier and the publisher's role — apparatus, software, remote, scoresheet, var — live in the MQTT topic and are never duplicated in the payload. A subscriber filters by piste or by publisher without parsing a single message body. This structure is also what makes the next principle possible at all: restricting who may write to a topic becomes an ordinary topic-pattern rule, the kind any standards-compliant broker already knows how to enforce — nothing OPP2-specific required on the broker side. See Section 5 for the topic structure.
 
-**Security scoped to the venue it protects.** OPP2 assumes a physically-secured local network and a human present whenever a new component joins it — the same trust already implicit in wheeling a scoring apparatus onto a piste. It does not attempt bank-grade cryptographic trust between mutually suspicious parties, because that is not the threat a competition venue actually presents. What it does guarantee unconditionally: reading state is always open — any compliant subscriber sees the piste the moment it connects — while writing it is always authenticated, scoped to a publisher role using that same topic-pattern ACL, and revocable. See Section 30 for the full model.
+**Security scoped to the venue it protects.** OPP2 assumes a physically-secured local network and a human present whenever a new component joins it — the same trust already implicit in wheeling a scoring apparatus onto a piste. It does not attempt bank-grade cryptographic trust between mutually suspicious parties, because that is not the threat a competition venue actually presents. What it does guarantee unconditionally: reading state is always open — any compliant subscriber sees the piste the moment it connects — while writing it is always authenticated, scoped to a publisher role using that same topic-pattern ACL, and revocable. See the [deployment document](deployment.md) for the full model.
 
 **Lightweight enough for the hardware that actually ships on a piste.** A federation deploying OPP2 is buying many pistes, not one — apparatus is cost-sensitive, mass-produced, embedded hardware, not a server. This is as much a reason for JSON over MQTT as version compatibility is: both have small, free, well-proven libraries for constrained microcontrollers, and neither needs a code-generation step to implement. The reference implementation runs on an ESP32 using the Arduino MQTT client and ArduinoJson — nothing exotic, nothing licensed, nothing that doesn't fit in a few hundred kilobytes of flash.
 
@@ -161,7 +161,9 @@ Any device on the local network can then reach the broker at `openpiste.local:18
 
 For larger competition setups with managed switches or multiple VLANs, mDNS may not propagate reliably across network boundaries. In these cases a static IP address or DHCP reservation for the broker is recommended, and the `openpiste.local` hostname may be configured in local DNS.
 
-**Device addresses.** No device needs a fixed IP address, except the broker where mDNS is not reliable (see above). DHCP is the normal case. A device is identified by the piste identifier and publisher in the topic, and by its credentials where these are used (Section 30); its identity MUST NOT be derived from its IP address.
+With TLS, the broker's server certificate carries the name `openpiste.local`, and devices verify the certificate against that name, whichever address they connected to ([deployment document](deployment.md), Section 12).
+
+**Device addresses.** No device needs a fixed IP address, except the broker where mDNS is not reliable (see above). DHCP is the normal case. A device is identified by the piste identifier and publisher in the topic, and by its credentials where these are used ([deployment document](deployment.md)); its identity MUST NOT be derived from its IP address.
 
 Legacy equipment with fixed IP addresses can share the same network, provided the DHCP range does not overlap those addresses. See Level 1, Section 4.2.
 
@@ -275,13 +277,13 @@ openpiste/{piste_id}/{publisher}/{message_type}
 These are the officially-defined roles. A vendor whose component doesn't fit any of
 them may define its own, `x_{vendor_id}_{role}` — see Section 29.5.
 
-**Piste identifier.** The piste identifier is one topic segment. It MUST NOT be empty and MUST NOT contain a slash (`/`), the wildcard characters `#` and `+`, or the null character, because these would change the topic structure or make it invalid. It SHOULD use only letters, digits and hyphens — no spaces. Unlike the cloud identifiers of Section 31.3, it is not required to be lowercase: the same piste identifier is used in the EFP1.1 Piste field (Level 1), where existing installations use names such as `Red`.
+**Piste identifier.** The piste identifier is one topic segment. It MUST NOT be empty and MUST NOT contain a slash (`/`), the wildcard characters `#` and `+`, or the null character, because these would change the topic structure or make it invalid. It MUST NOT start with an underscore (`_`): `openpiste/_…` is reserved for the deployment ([deployment document](deployment.md), Section 3). It SHOULD use only letters, digits and hyphens — no spaces. Unlike the cloud identifiers of Section 31.3, it is not required to be lowercase: the same piste identifier is used in the EFP1.1 Piste field (Level 1), where existing installations use names such as `Red`.
 
-*Example:* a piste named `A/B` would produce `openpiste/A/B/apparatus/score` — five segments, with `B` where the publisher belongs. The access control pattern `openpiste/+/apparatus/#` of Section 30.3 no longer matches, and the broker refuses the publication without telling the operator why.
+*Example:* a piste named `A/B` would produce `openpiste/A/B/apparatus/score` — five segments, with `B` where the publisher belongs. The access control pattern `openpiste/+/apparatus/#` ([deployment document](deployment.md), Section 6) no longer matches, and the broker refuses the publication without telling the operator why.
 
 The `{piste_id}` and `{publisher}` segments in the topic are the **authoritative** sources of piste identity and publisher role respectively. Neither is duplicated in the payload. Consumers that need to store these values alongside the payload MUST extract them from the topic at the time of receipt.
 
-Encoding the publisher role in the topic allows subscribers to filter by publisher at the broker level with no payload parsing required. It also maps directly onto broker access control: each publisher role can be restricted to writing only within its own topic namespace (see Section 30).
+Encoding the publisher role in the topic allows subscribers to filter by publisher at the broker level with no payload parsing required. It also maps directly onto broker access control: each publisher role can be restricted to writing only within its own topic namespace (see the [deployment document](deployment.md), Section 6).
 
 Useful subscription patterns:
 
@@ -1915,7 +1917,7 @@ existing publisher-role topic branch that matches who's sending it (Section 5), 
 message type prefixed `x_{vendor_id}_` — e.g. `openpiste/17/apparatus/x_acme_diagnostics`.
 Staying inside the existing `{publisher}` branch, rather than inventing a new publisher
 role or a parallel topic tree, means the extension is still governed by that
-publisher's ordinary topic-pattern ACL (Section 30.3) — no broker reconfiguration, and
+publisher's ordinary topic-pattern ACL (deployment document, Section 6) — no broker reconfiguration, and
 no new access-control case to reason about. QoS, retention, and payload shape for an
 `x_`-prefixed message type are the vendor's own choice; nothing here constrains them.
 
@@ -1923,12 +1925,12 @@ no new access-control case to reason about. QoS, retention, and payload shape fo
 in Section 5 at all — a settings-management tool, say, that is neither the apparatus
 nor competition software nor any other defined role. Use `x_{vendor_id}_{role}` as the
 `{publisher}` topic segment itself, e.g. `openpiste/17/x_acme_settingsmanager/config`.
-This is not a structurally different case from the previous two — Section 30.3's ACL
-table is not a closed enum the broker enforces, it is five example rows of the same
+This is not a structurally different case from the previous two — the ACL
+table of the deployment document (Section 6) is not a closed enum the broker enforces, it is five example rows of the same
 general shape, `openpiste/+/{publisher}/#`. A vendor role is one more row of that same
 shape, `openpiste/+/x_acme_settingsmanager/#`, requiring no new provisioning tier or
-broker capability: whichever tier (Section 30.4) the component's connection method
-already qualifies for, unchanged. Reads stay open regardless (Section 30.2), same as
+broker capability: whichever tier (deployment document, Section 7) the component's connection method
+already qualifies for, unchanged. Reads stay open regardless (deployment document, Section 5), same as
 every other publisher. A vendor role that wants its own connection/presence tracking
 defines it the same way any other extension does — an `x_`-prefixed message type
 published on its own branch (e.g. `x_acme_settingsmanager/x_acme_connection`) — rather
@@ -1952,254 +1954,24 @@ other implementer reverse-engineer one vendor's private convention.
 
 ## 30. Security and provisioning
 
-> **Draft.** This section replaces the previous placeholder with a fully worked
-> design. See the accompanying pull request description for the reasoning trail
-> behind each decision below.
+The access model and provisioning apply to the whole deployment, not to Level 2 alone.
+They are now in the [deployment document](deployment.md). The former subsections are
+found there as follows:
 
-### 30.1 Trust model
+| Former section | Deployment document |
+|---|---|
+| 30.1 Trust model | Section 4 |
+| 30.2 Asymmetric access model | Section 5 |
+| 30.3 Publisher-scoped access control | Section 6 |
+| 30.4 Provisioning: two tiers | Section 7 |
+| 30.5 Tier A | Section 8 (and Sections 10–12) |
+| 30.6 Tier B | Section 9 |
+| 30.7 Capability signaling | Section 15 |
+| 30.8 What this section does not specify | Section 16 |
 
-Level 2 assumes a physically-secured local competition network as the outer
-perimeter — this section does not attempt to defend against a hostile public network,
-and does not require cryptographic strength beyond what a human-supervised bootstrap
-ritual plus TLS already provides. Every provisioning path in this section traces back
-to an operator taking an action that vouches for a new component, the same way
-physically deploying an apparatus at a venue already does. This is a deliberate,
-stated bar, not an oversight: implementers SHOULD NOT build additional cryptographic
-machinery beyond what this section specifies, and MUST NOT assume physical/network
-access alone is sufficient without it.
-
-### 30.2 Asymmetric access model
-
-Subscribing is unauthenticated. Any client MAY connect and subscribe to `openpiste/#`
-without credentials. Publishing MUST be authenticated, gated per the publisher-scoped
-model below.
-
-The only exception is the provisioning request (Section 30.5): a component that has no
-credential yet MAY publish without authentication to exactly
-`openpiste/_provision/request`, and to no other topic.
-
-### 30.3 Publisher-scoped access control
-
-Each publisher role MUST be restricted, at the broker, to publishing only within its
-own topic namespace:
-
-| Publisher | Permitted publish namespace |
-|-----------|---------------------------|
-| `apparatus` | `openpiste/+/apparatus/#` |
-| `software` | `openpiste/+/software/#` |
-| `remote` | `openpiste/+/remote/#` |
-| `var` | `openpiste/+/var/#` |
-| `scoresheet` | `openpiste/+/scoresheet/#` |
-
-Level 3 topics have no publisher segment; only `software` publishes them. Where Level 3 is used, the `software` role is also permitted to publish to `openpiste/+/meta`, `openpiste/+/pistes`, `openpiste/+/officials`, `openpiste/+/competition/#` and `openpiste/+/match/+`. No other role may publish there. These patterns do not overlap with any piste topic.
-
-This prevents a misconfigured or compromised remote control from publishing score
-corrections, prevents software from spoofing apparatus connection state, and prevents
-a scoresheet from publishing video review decisions. How a broker implements this
-restriction internally (a static ACL file, a plugin, a database-backed check) is not
-specified — only the restriction itself is normative.
-
-The two provisioning topics of Section 30.5 are outside this table. Unauthenticated
-clients MAY publish to `openpiste/_provision/request` and to nothing else (Section 30.2).
-The provisioning authority (for now the CMS, Section 30.5; #67 proposes a separate
-authenticator) is also permitted to publish to
-`openpiste/_provision/response/+`; no other role may publish there. With Mosquitto's
-static ACL file, for example:
-
-```
-# anonymous clients
-topic read openpiste/#
-topic write openpiste/_provision/request
-
-# in the block of the provisioning authority's user
-topic write openpiste/_provision/response/+
-```
-
-### 30.4 Provisioning: two tiers by device capability
-
-A component earns the credential it authenticates with via a provisioning exchange,
-not by manual broker configuration alone. Provisioning always requires an operator
-action (Section 30.1) — there is no zero-human-involvement path, by design.
-
-Two tiers exist because device capability genuinely differs, not because of a
-compliance shortcut. Both are legitimate; neither is a fallback for the other:
-
-- **Tier A** — components able to present a TLS client certificate at connection time
-  (embedded firmware, native applications). Provisioned via a fully scripted MQTT
-  exchange (30.5), no manual OS-level step beyond initial physical setup.
-- **Tier B** — components unable to present a TLS client certificate (browser-based
-  components — no browser exposes an API for a web page to select or supply a client
-  certificate at connection time). Provisioned via an out-of-band credential exchange
-  (30.6) that necessarily includes at least one manual step.
-
-Tier is a property of what a given implementation can do, independent of which
-publisher role it fills — a native scoresheet application is Tier A; a browser-based
-apparatus display, were one ever built, would be Tier B. A component capable of Tier A
-MAY always use it regardless of role.
-
-### 30.5 Tier A: certificate-based provisioning
-
-**Credential.** A TLS client certificate, signed by the deployment's own CA. The
-requesting component MUST generate its own key pair locally and submit only a
-certificate signing request (CSR) — the private key MUST NOT be transmitted.
-
-**Topics:**
-```
-openpiste/_provision/request
-openpiste/_provision/response/{device_id}
-```
-`_provision` is a reserved pseudo-`piste_id` and MUST NOT be used as a real one.
-`{device_id}` is a client-generated opaque correlation id. Both topics: QoS 1, not
-retained (Section 4.5's rationale for `control` applies identically here — a one-shot
-exchange, not state).
-
-**Connection.** A component that is not yet provisioned has no client certificate. It
-connects without one: on port 1883, or with TLS on port 8883 without a client
-certificate. A broker that requires a client certificate on every TLS listener
-therefore needs at least one listener that accepts clients without one (with
-Mosquitto: `per_listener_settings true`, and that listener with `allow_anonymous true`).
-After a grant, the component reconnects with its new certificate.
-
-**Request** (published by the new component):
-
-```json
-{
-  "protocol": "OPP2", "version": "1.0", "seq": 1, "ts": 1715539200000,
-  "code": "482913",
-  "role": "apparatus",
-  "device_id": "b6a1c2d3-...",
-  "device_label": "OpenPiste-ESP32",
-  "csr": "-----BEGIN CERTIFICATE REQUEST-----..."
-}
-```
-
-| Field | M/O | Description |
-|-------|-----|-------------|
-| `code` | M | Operator-issued ticket code (out of protocol scope how it was generated or relayed — an operator-authenticated CMS action) |
-| `role` | M | Publisher role being requested — `apparatus`\|`scoresheet`\|`remote`\|`var`. Never `software` — the CMS is the provisioning authority, not something provisioned. |
-| `device_id` | M | Client-generated opaque id; also the response topic's correlation segment |
-| `device_label` | O | Human-readable description |
-| `csr` | M | PEM-encoded certificate signing request |
-
-**Response** (published by the CMS):
-
-```json
-{ "protocol": "OPP2", "version": "1.0", "seq": 2, "ts": 1715539201000,
-  "status": "granted", "role": "apparatus",
-  "cert": "-----BEGIN CERTIFICATE-----...", "ca_cert": "-----BEGIN CERTIFICATE-----..." }
-```
-
-Failure: `{"status": "denied", "reason": "invalid_or_expired_code"}`. A signed
-certificate is not confidential — broadcasting it to any subscriber discloses nothing
-usable without the private key, which never left the device — so no additional
-access restriction on the response topic is required.
-
-**Ticket codes.** The request topic is readable by anyone (Section 30.2), so the code
-is the only protection of the exchange:
-
-- The code MUST be issued by the provisioning authority, and armed, before the component
-  sends its request. A code generated or shown by the component itself MUST NOT be
-  used: it would be visible on the request topic before it is armed, and any other
-  client could send its own CSR with it.
-- A code is single-use: the first valid request consumes it. It SHOULD expire within
-  minutes if unused.
-- A request that carries a code already consumed means someone else knew the code. The
-  provisioning authority SHOULD alert the operator, who can revoke the certificate
-  issued for it.
-- The provisioning authority cannot tell senders apart: MQTT does not deliver the
-  sender's client id or address to subscribers, and `device_id` is chosen by the
-  sender. It MUST therefore count failures globally: while any code is armed, it counts
-  requests with an invalid code, and after a small number of them (RECOMMENDED: at
-  most 10) it disarms every armed code. The operator then issues a new one.
-- A broker MAY limit the message size and publish rate on
-  `openpiste/_provision/request` against flooding. This is not required, because not
-  every broker can do it.
-
-**First connection.** Before the grant, the component does not have the deployment CA
-(it arrives as `ca_cert` in the response), so it cannot verify the broker on its first
-connection and trusts the broker it was pointed at. This is accepted under Section 30.1:
-provisioning is an operator-supervised step on a physically secured network. After the
-grant, the component MUST verify the broker's server certificate against the received
-`ca_cert`.
-
-The operator can check that the component received the right CA. The provisioning
-authority SHOULD show the fingerprint of its CA certificate (SHA-256 of the DER
-encoding, in hexadecimal). A component with a display or user interface SHOULD show
-the fingerprint of the `ca_cert` it received, at least its first 16 hexadecimal digits,
-so the operator can compare the two.
-
-**Revocation.** A compliant deployment MUST support revoking a Tier A component's
-access. Revocation SHOULD be implemented via a certificate revocation list (CRL)
-checked at the TLS handshake, not via a live responder (OCSP) — a static,
-occasionally-reloaded file is sufficient, matching the non-urgent nature of
-revocation generally (Section 30.6). Certificates SHOULD carry a bounded validity
-period (deployment-scale, not decades) as a complementary, non-exclusive safeguard —
-so an unrevoked but lost or decommissioned device still stops working within a
-bounded window.
-
-### 30.6 Tier B: credential-based provisioning
-
-**Credential.** An MQTT username/password pair, unique per device — never a shared
-credential, and never a certificate (30.4). A device's compromise is confined to that
-device alone, individually revocable, and directly attributable.
-
-**Provisioning does not require a broker capable of live credential creation.** An
-operator knows, before a competition, approximately how many Tier B devices will need
-pairing. A CMS MAY pre-generate a batch of N credentials ahead of time via a static
-mechanism (e.g. a password file), tracking assignment in its own records. What must
-be immediate is *assignment* of an already-existing credential to a device, not its
-*creation* — this is a CMS-local operation with no broker interaction at pairing time.
-Revocation (disabling one entry) MAY be a static, occasionally-reloaded operation,
-consistent with 30.5's Tier A revocation model — revocation is rare and exceptional,
-not latency-sensitive the way pairing is.
-
-**Delivery is out-of-band — not a network exchange.** The assigned credential MUST be
-conveyed to the device via a channel that does not traverse the broker or a
-cross-network API — e.g. a QR code scanned by the device's camera, or manual entry.
-This is a direct consequence of the credential being a secret with no equivalent to
-Tier A's "a certificate is safe to broadcast" property: MQTT pub/sub would expose it
-to any subscriber, and even a point-to-point network channel (HTTP) would still
-require the requesting component and the issuing CMS to negotiate a shared origin or
-CORS policy, which is not guaranteed across vendors. An out-of-band, human-supervised
-channel avoids both problems at once and requires no new infrastructure beyond what
-Section 30.4's operator-vouches-for-the-device model already assumes. The exact
-payload format (e.g. a URI-style QR payload) is not yet finalised.
-
-**Accepted, not solved:**
-- The delivered credential is long-lived, not a short-lived ticket — a photograph of
-  the QR captures a working credential for as long as it remains valid. This is
-  accepted given the operator's control over when and how long it is displayed, not
-  because the exposure is zero.
-- At-rest storage on the device (e.g. browser `localStorage`) is plaintext, readable
-  by anything with access to that specific device. No mechanism in this section
-  addresses this — it is a platform property of Tier B devices, not a protocol gap.
-  Per-device credentials (above) bound the *consequence* of this floor; they do not
-  remove it.
-
-**Operational recommendations (not normative requirements):** operators SHOULD
-dismiss a credential-bearing display promptly once shown; devices holding a Tier B
-credential SHOULD use their platform's own lock screen when not in active use. Both
-raise the bar against casual physical access, the realistic threat model here.
-
-### 30.7 Capability signaling
-
-A component or broker MAY advertise support for this section via an additional field
-on its existing `connection` message (Sections 8, 9) — e.g.
-`"provisioning_tiers": ["A", "B"]`. Absent, this means no support for this section;
-implementations that predate it remain fully compliant at the access level Sections
-30.1–30.3 describe as a baseline, without provisioning support. This section MUST NOT
-be treated as a breaking requirement for existing deployments.
-
-### 30.8 What this section does not specify
-
-- How an operator authenticates to a CMS to generate a provisioning ticket, or the
-  ticket's own transport to the operator — entirely a CMS's own concern, no more
-  standardized than how a CMS's admin panel works today.
-- Per-piste or per-instance authorization scoping beyond the per-role model in 30.3 —
-  implementations MAY add finer scoping; this section does not require it.
-- How a broker internally stores or manages credentials (a plugin, a config file, a
-  database) — only the wire-level credential shape (client certificate, or MQTT
-  username/password) and the Tier A exchange in 30.5 are normative.
+The Tier A provisioning topics changed: `openpiste/_provision/request` is now
+`openpiste/_system/provision/request`, and `openpiste/_provision/response/{device_id}` is
+now `openpiste/_system/authenticator/response/{device_id}` (deployment document, Section 3).
 
 ---
 
@@ -2403,7 +2175,7 @@ Two months cover every tournament that lasts less than a month, including one th
 
 Because the cloud prefix depends only on the tournament (Section 31.2), a bridge needs exactly one piece of per-event configuration: the tournament's country, start date, and identifier. It does not need to know which competition any piste is running — that information travels inside the relayed messages themselves (Section 31.4). The bridge configuration is therefore static for the whole tournament and can be expressed natively in the broker's own bridge configuration, with no custom relay software.
 
-**Topics a bridge relays.** A bridge SHOULD relay the piste topics of each publisher role it intends to publish — `openpiste/+/{publisher}/#` for `apparatus`, `software`, `remote`, `var`, `scoresheet`, and any vendor-defined roles (Section 29.5) the operator chooses to include. A bridge **MUST NOT** relay `openpiste/_provision/#` (Section 30.5): provisioning responses carry freshly issued client credentials, and the topic has the same shape as a piste topic, so a wildcard such as `openpiste/+/+/+` would relay them. Relaying by publisher role, as above, avoids this. The bridge relays in one direction only, from the local broker to the cloud broker.
+**Topics a bridge relays.** A bridge SHOULD relay the piste topics of each publisher role it intends to publish — `openpiste/+/{publisher}/#` for `apparatus`, `software`, `remote`, `var`, `scoresheet`, and any vendor-defined roles (Section 29.5) the operator chooses to include. A bridge **MUST NOT** relay topics whose second segment starts with `_`, such as `openpiste/_system/#` ([deployment document](deployment.md), Section 3): they belong to the local deployment, and the provisioning responses carry freshly issued client credentials. These topics have the same shape as a piste topic, so a wildcard such as `openpiste/+/+/+` would relay them. Relaying by publisher role, as above, avoids this. The bridge relays in one direction only, from the local broker to the cloud broker.
 
 **Mosquitto example.** For the tournament in Section 31.5:
 

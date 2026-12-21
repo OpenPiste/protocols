@@ -36,6 +36,7 @@ This is a working proposal, not a ratified standard. It is published in the hope
 | [docs/level2.md](docs/level2.md) | Level 2 — Native JSON over MQTT (piste data) |
 | [docs/oprcp.md](docs/oprcp.md) | OPRCP — Remote control protocol, part of Level 2 |
 | [docs/level3.md](docs/level3.md) | Level 3 — Tournament and competition data |
+| [docs/deployment.md](docs/deployment.md) | Deployment — access rules, provisioning and the authenticator, for all levels |
 | [schemas/](schemas/README.md) | JSON Schemas — planned, not yet available |
 
 ---
