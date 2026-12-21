@@ -92,7 +92,7 @@ Piste data and tournament data are joined only through identifiers that both sid
 | Fencer | `id` in the `fencers` message | athlete `id` | — |
 | Bout | `competition` + `phase` + `poule` + `match` in the `match` message | `match_id`, with `phase_id` and `pool_id` | — |
 
-The bout row is not yet fully defined: how the Level 2 bout fields map to the Level 3 `match_id` is an open question (Section 7).
+The bout needs no separate mapping: the live bout on a piste is the Level 3 match with that `piste` and status `"R"` (running).
 
 A subscriber that wants both — for example a results website that shows the live score of the bouts in progress — reads the Level 3 match message, takes its `piste`, and subscribes to that piste's Level 2 (or Level 1) topics.
 
@@ -108,7 +108,6 @@ Level 3 is the data that matters most outside the venue, so it is the main conte
 
 | Question | Issue |
 |---|---|
-| How the bout identity of Level 2 maps to the Level 3 `match_id` | [#38](https://github.com/OpenPiste/protocols/issues/38) |
 | Level 3 does not carry the confirmed annotations per match (cards with reasons, medical notes, reserve), which a public pool sheet needs | [#53](https://github.com/OpenPiste/protocols/issues/53) |
 | How a pool fenced on several pistes at the same time maps to slots (`software/record` and `scoresheet/record` are per piste) | [#53](https://github.com/OpenPiste/protocols/issues/53) |
 | Who may publish on the cloud broker | [#19](https://github.com/OpenPiste/protocols/issues/19) |

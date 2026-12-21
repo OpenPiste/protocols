@@ -912,6 +912,8 @@ Published by software when match or competition metadata changes, including roun
 
 It exists so that displays, repeaters and late subscribers that only read `apparatus/*` have the current match context without waiting for software, and so that the apparatus can recover the match after a reboot (Section 4.5). Software MUST NOT treat `apparatus/match` as an instruction or as a correction of its own data: software remains the source of match data, and the apparatus is the authority only on what it is currently showing. `apparatus/match` is always a complete message: every mandatory field is present. `weapon`, `type`, `phase_type` and `round` carry the apparatus's current values. `apparatus/match` also always includes `periods`, with the number of periods the apparatus is using: the value received from software, or the apparatus's own derivation when software sent none (see "Round and number of periods" below). Software can check from it that the apparatus runs the bout in the intended format. Identifying fields the apparatus has no data for, for example between bouts or before any software has connected, are sent as empty strings (`competition`, `phase`, `poule`) or `0` (`match`).
 
+**Identity of a bout.** The fields `competition`, `phase`, `poule` and `match` together identify a bout. Because `competition` is unique within the tournament, so is this combination. Fencer identifiers are not part of it: they can change sides in a swap.
+
 ### Payload
 
 ```json
@@ -1709,6 +1711,7 @@ EFP1.1 does not specify what an apparatus does when it receives a NAK. OPP2 make
 **Software behaviour**
 
 - `ACK` and `NAK` are answers to an `END` command. Software SHOULD send exactly one `ACK` or `NAK` per `END` it receives. It MUST NOT answer `apparatus/state` messages with `NAK`.
+- An `END` always applies to the bout in the retained `apparatus/match` of the same piste (Section 16, "Identity of a bout"); for a team match, `round` gives the round.
 - After a `NAK`, software SHOULD tell its operator why the end was refused.
 - Software SHOULD include a `reason` in every `NAK` (Section 24, "NAK reasons"), so that the referee sees the same reason as the operator.
 
