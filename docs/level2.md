@@ -1967,6 +1967,10 @@ Subscribing is unauthenticated. Any client MAY connect and subscribe to `openpis
 without credentials. Publishing MUST be authenticated, gated per the publisher-scoped
 model below.
 
+The only exception is the provisioning request (Section 30.5): a component that has no
+credential yet MAY publish without authentication to exactly
+`openpiste/_provision/request`, and to no other topic.
+
 ### 30.3 Publisher-scoped access control
 
 Each publisher role MUST be restricted, at the broker, to publishing only within its
@@ -1987,6 +1991,22 @@ corrections, prevents software from spoofing apparatus connection state, and pre
 a scoresheet from publishing video review decisions. How a broker implements this
 restriction internally (a static ACL file, a plugin, a database-backed check) is not
 specified — only the restriction itself is normative.
+
+The two provisioning topics of Section 30.5 are outside this table. Unauthenticated
+clients MAY publish to `openpiste/_provision/request` and to nothing else (Section 30.2).
+The provisioning authority (for now the CMS, Section 30.5; #67 proposes a separate
+authenticator) is also permitted to publish to
+`openpiste/_provision/response/+`; no other role may publish there. With Mosquitto's
+static ACL file, for example:
+
+```
+# anonymous clients
+topic read openpiste/#
+topic write openpiste/_provision/request
+
+# in the block of the provisioning authority's user
+topic write openpiste/_provision/response/+
+```
 
 ### 30.4 Provisioning: two tiers by device capability
 
@@ -2026,6 +2046,13 @@ openpiste/_provision/response/{device_id}
 retained (Section 4.5's rationale for `control` applies identically here — a one-shot
 exchange, not state).
 
+**Connection.** A component that is not yet provisioned has no client certificate. It
+connects without one: on port 1883, or with TLS on port 8883 without a client
+certificate. A broker that requires a client certificate on every TLS listener
+therefore needs at least one listener that accepts clients without one (with
+Mosquitto: `per_listener_settings true`, and that listener with `allow_anonymous true`).
+After a grant, the component reconnects with its new certificate.
+
 **Request** (published by the new component):
 
 ```json
@@ -2059,6 +2086,40 @@ Failure: `{"status": "denied", "reason": "invalid_or_expired_code"}`. A signed
 certificate is not confidential — broadcasting it to any subscriber discloses nothing
 usable without the private key, which never left the device — so no additional
 access restriction on the response topic is required.
+
+**Ticket codes.** The request topic is readable by anyone (Section 30.2), so the code
+is the only protection of the exchange:
+
+- The code MUST be issued by the provisioning authority, and armed, before the component
+  sends its request. A code generated or shown by the component itself MUST NOT be
+  used: it would be visible on the request topic before it is armed, and any other
+  client could send its own CSR with it.
+- A code is single-use: the first valid request consumes it. It SHOULD expire within
+  minutes if unused.
+- A request that carries a code already consumed means someone else knew the code. The
+  provisioning authority SHOULD alert the operator, who can revoke the certificate
+  issued for it.
+- The provisioning authority cannot tell senders apart: MQTT does not deliver the
+  sender's client id or address to subscribers, and `device_id` is chosen by the
+  sender. It MUST therefore count failures globally: while any code is armed, it counts
+  requests with an invalid code, and after a small number of them (RECOMMENDED: at
+  most 10) it disarms every armed code. The operator then issues a new one.
+- A broker MAY limit the message size and publish rate on
+  `openpiste/_provision/request` against flooding. This is not required, because not
+  every broker can do it.
+
+**First connection.** Before the grant, the component does not have the deployment CA
+(it arrives as `ca_cert` in the response), so it cannot verify the broker on its first
+connection and trusts the broker it was pointed at. This is accepted under Section 30.1:
+provisioning is an operator-supervised step on a physically secured network. After the
+grant, the component MUST verify the broker's server certificate against the received
+`ca_cert`.
+
+The operator can check that the component received the right CA. The provisioning
+authority SHOULD show the fingerprint of its CA certificate (SHA-256 of the DER
+encoding, in hexadecimal). A component with a display or user interface SHOULD show
+the fingerprint of the `ca_cert` it received, at least its first 16 hexadecimal digits,
+so the operator can compare the two.
 
 **Revocation.** A compliant deployment MUST support revoking a Tier A component's
 access. Revocation SHOULD be implemented via a certificate revocation list (CRL)
