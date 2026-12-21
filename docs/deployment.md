@@ -211,7 +211,7 @@ After a grant, the component reconnects with its new certificate (Section 12).
 | Field | M/O | Description |
 |-------|-----|-------------|
 | `code` | M | Ticket code issued by the authenticator (see "Ticket codes"; how it reaches the operator is out of scope) |
-| `role` | M | Publisher role being requested — `apparatus`\|`scoresheet`\|`remote`\|`var`. Never `software` or `authenticator`: these receive their credentials when they are installed, not through this exchange. |
+| `role` | M | Publisher role being requested: `apparatus`, `scoresheet`, `remote`, `var`, or a vendor-defined role (Level 2 Section 29.5). The authenticator grants only the roles it is configured to grant. Never `software` or `authenticator`: these receive their credentials when they are installed, not through this exchange. |
 | `device_id` | M | Client-generated opaque id; also the response topic's correlation segment |
 | `device_label` | O | Human-readable description |
 | `csr` | M | PEM-encoded certificate signing request |
@@ -258,9 +258,10 @@ grant, the component MUST verify the broker's server certificate against the rec
 
 The operator can check that the component received the right CA. The authenticator
 SHOULD show the fingerprint of its CA certificate (SHA-256 of the DER encoding, in
-hexadecimal), and publishes it in its `connection` message (Section 11). A component
-with a display or user interface SHOULD show the fingerprint of the `ca_cert` it
+lowercase hexadecimal), and publishes it in its `connection` message (Section 11). A
+component with a display or user interface SHOULD show the fingerprint of the `ca_cert` it
 received, at least its first 16 hexadecimal digits, so the operator can compare the two.
+A display MAY group the digits for reading.
 
 **Revocation.** A compliant deployment MUST support revoking a Tier A component's
 access. Revocation SHOULD be implemented via a certificate revocation list (CRL)
