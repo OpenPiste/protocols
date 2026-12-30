@@ -193,7 +193,9 @@ as any role on any piste. Therefore:
   the organiser, not to the club that owns the components.
 
 In the open form, the authenticator (here usually the CMS, Section 2) needs no CA. It MAY
-remember a `device_id` and approve it again without asking.
+remember a `device_id` and approve it again without asking, also outside a pairing window
+(Section 8). It announces the open form with `"provisioning_tiers": ["open"]` (Section 15),
+so that components and operators can see that the network is not authenticated.
 
 ## 8. Tier A: certificate-based provisioning
 
@@ -244,6 +246,7 @@ After a grant, the component reconnects with its new certificate (Section 12).
 ```json
 { "protocol": "OPP2", "version": "1.0", "seq": 2, "ts": 1715539201000,
   "status": "granted", "role": "apparatus", "piste_id": "3",
+  "key_fingerprint": "a1b2c3d4e5f6a7b8...",
   "cert": "-----BEGIN CERTIFICATE-----...", "ca_cert": "-----BEGIN CERTIFICATE-----..." }
 ```
 
@@ -252,6 +255,7 @@ After a grant, the component reconnects with its new certificate (Section 12).
 | `status` | M | `granted`, `denied` or `pending` (waiting for the operator, see "Approval without a code") |
 | `role` | M if granted | The role granted |
 | `cert`, `ca_cert` | M if granted | The component's certificate and the deployment CA. Both absent in the open form (Section 7). |
+| `key_fingerprint` | M if the request had a CSR | Fingerprint of the public key in the CSR of the request that this answers: all 64 digits, in the format of "Comparing keys". Sent with every status. |
 | `piste_id` | O | If granted: the piste assigned to the component (see "Piste assignment") |
 | `reason` | M if denied | Why the request was denied, see below |
 
@@ -260,11 +264,33 @@ After a grant, the component reconnects with its new certificate (Section 12).
 | `invalid_or_expired_code` | The code is unknown, already used, expired or disarmed |
 | `role_not_granted` | This authenticator does not grant the requested role |
 | `approval_not_open` | No code was sent, and the operator has not opened a pairing window |
-| `rejected` | The operator refused the request, or it expired without an answer |
+| `rejected` | The operator refused the request |
+| `expired` | The pairing window closed before the operator answered |
 | `too_many_requests` | Too many requests are waiting for approval |
 | `csr_required` | No CSR was sent, and this deployment does not use the open form |
 
 A component MUST treat a reason it does not know as a denial.
+
+**Which request an answer belongs to.** Two components can have the same `device_id`, by
+mistake or on purpose, and then receive each other's answers. Therefore:
+
+- A component MUST ignore a response whose `key_fingerprint` is not that of its own key.
+- Before it stores a certificate, a component MUST check that the certificate contains its
+  own public key. Otherwise it could replace a working credential with one it cannot use.
+
+**A lost grant.** The connection can drop just when the grant is sent. The component then
+sends the same request again, with the same `device_id` and CSR. For a few minutes after a
+grant, the authenticator SHOULD answer that request with the same grant, without a new
+approval or code. This repeated request is not a sign that someone else knew the code.
+After that time, the component needs a new request, with a new key.
+
+**A `device_id` that already has a certificate.** This is usually the same component, for
+example after a reset. It can also be another one with the same `device_id`, and the
+authenticator cannot tell the difference: the key is new in both cases. If it revoked the
+old certificate by itself, it could cut off a component that is in use. An authenticator
+therefore MUST NOT revoke the old certificate without asking. It SHOULD tell the operator
+that the `device_id` already has a valid certificate, and offer to revoke it. This applies
+with and without a ticket code.
 
 A signed certificate is not confidential — broadcasting it to any subscriber discloses nothing
 usable without the private key, which never left the device — so no additional
@@ -289,6 +315,8 @@ is the only protection of the exchange:
 - A broker MAY limit the message size and publish rate on
   `openpiste/_system/provision/request` against flooding. This is not required, because
   not every broker can do it.
+- A request with a valid code is granted without approval by the operator, also while a
+  pairing window is open.
 
 **Approval without a code.** An authenticator MAY accept requests without a code and let
 the operator approve them on its own screen. The operator then does not type anything on
@@ -296,7 +324,8 @@ the component:
 
 - The operator opens a **pairing window**. It MUST close by itself, and SHOULD do so
   within minutes. Outside a window, the authenticator denies requests without a code
-  (`approval_not_open`).
+  (`approval_not_open`), except from a `device_id` that it remembers in the open form
+  (Section 7).
 - During the window, the authenticator answers `pending` and shows the request to the
   operator, who approves or rejects it. The component stays connected and waits. If it
   loses the connection, it sends the same request again, with the same `device_id` and
@@ -307,14 +336,17 @@ the component:
 - **Comparing keys.** `device_id` and `device_label` do not prove which component sent the
   request. The key does: only the component that made it can use the certificate. The
   authenticator MUST show the fingerprint of the public key in the CSR (SHA-256 of the DER
-  encoding of its SubjectPublicKeyInfo, in lowercase hexadecimal), at least its first 8
-  digits. A component that sends a request without a code MUST show the same digits, on
-  its display or user interface. The operator approves only if they are equal. The
-  fingerprint is not a secret. A component that cannot show it uses a ticket code.
-- If two waiting requests have the same `device_id`, or show the same digits, the
-  authenticator MUST warn the operator.
+  encoding of its SubjectPublicKeyInfo, in lowercase hexadecimal): its first 16 digits, in
+  groups of four, for example `a1b2 c3d4 e5f6 a7b8`. A component that sends a request
+  without a code MUST show the same 16 digits, on its display or user interface. The
+  operator approves only if they are equal. The fingerprint is not a secret. A component
+  that cannot show it uses a ticket code. Fewer digits are not enough: the request topic is
+  public, and a key with the same first 8 digits can be found within minutes.
+- The authenticator MUST warn the operator if two waiting requests have the same
+  `device_id`, or if a request shows the same digits as another one that is waiting or was
+  approved in the same window. The same request sent again is not a second request.
 - The authenticator MUST limit the number of waiting requests, and drops them when the
-  window closes (`rejected`). Someone who fills the list can prevent approval, but gains
+  window closes (`expired`). Someone who fills the list can prevent approval, but gains
   nothing; the operator then uses ticket codes.
 - A request without a code does not count as an invalid code (see "Ticket codes").
 
@@ -325,7 +357,8 @@ approving the request. The authenticator then sends it as `piste_id`, which foll
 rules for piste identifiers (Level 2 Section 5). A component that receives a `piste_id`
 SHOULD use it, show it, and store it with the credential of that deployment. This is a
 one-time assignment: it does not prevent the operator from changing the piste on the
-component later. The authenticator SHOULD warn when it assigns an apparatus to a piste
+component later. A component that serves several pistes ignores `piste_id` and gets its
+pistes in another way. The authenticator SHOULD warn when it assigns an apparatus to a piste
 that already has one.
 
 **First connection.** Before the grant, the component does not have the deployment CA
@@ -441,10 +474,13 @@ without a credential, for example in a club, can stay open.
 the component has read the TLS alert, and with TLS 1.3 the refusal arrives only after the
 handshake seems complete. A component therefore MUST NOT depend on recognising a refusal.
 
-When the operator enters a ticket code while the component has no connection with its
-credentials, it SHOULD send the provisioning request over an anonymous connection, as on
+When the operator enters a ticket code, or starts a request for approval without a code,
+while the component has no connection with its credentials, it SHOULD send the provisioning request over an anonymous connection, as on
 first use, without requiring a reset. On that connection it publishes nothing but the
 request, and sets no Last Will. It keeps its stored credentials until the grant.
+Only an action of the operator on the component may start this. If components sent such
+requests by themselves, a short broker failure could fill the operator's list with every
+component in the hall.
 
 **Lending a component (recommendation for operators).** When a component leaves its
 owner's custody, for example when it is lent to another event, the owner SHOULD reset it
@@ -611,7 +647,8 @@ authenticator inside the CMS, it could also start a second authenticator with a 
 
 A component or broker MAY advertise support for this document via an additional field
 on its existing `connection` message (Level 2 Sections 8, 9) — e.g.
-`"provisioning_tiers": ["A", "B"]`. Absent, this means no support for this document;
+`"provisioning_tiers": ["A", "B"]`. The value `"open"` means the open form of Section 7: the
+network is not authenticated. It is never combined with `"A"` or `"B"`. Absent, this means no support for this document;
 implementations that predate it remain fully compliant at the access level Sections
 4–6 describe as a baseline, without provisioning support. This document MUST NOT
 be treated as a breaking requirement for existing deployments.
@@ -643,7 +680,7 @@ be treated as a breaking requirement for existing deployments.
 
 | Date | Change |
 |---|---|
-| December 2026 | Approval by the operator without a ticket code, piste assignment in the response, and denial reasons (Section 8); the open form for club networks (Section 7); other ways to control a component (Section 10); ways to get a component onto the network (Section 16) ([#42](https://github.com/OpenPiste/protocols/issues/42)). `code` in the request is now optional. |
+| December 2026 | Approval by the operator without a ticket code, piste assignment in the response, denial reasons, `key_fingerprint` in the response, repeating a lost grant, and no revocation without asking when a `device_id` is provisioned again (Section 8); the open form for club networks (Section 7); other ways to control a component (Section 10); ways to get a component onto the network (Section 16) ([#42](https://github.com/OpenPiste/protocols/issues/42)). `code` in the request is now optional. |
 | December 2026 | New document. Section 30 of Level 2 moved here (Sections 4–9, 15, 16), with: the authenticator as a separate role, one per deployment (Sections 2, 11); the `_` reservation and the `_system` topics (Section 3); credentials on a component (Section 10); CRL renewal (Section 8); slots (Section 11); the component profile, including verifying the broker by its name (Section 12, [#70](https://github.com/OpenPiste/protocols/issues/70)); broker requirements (Section 13); the broker's lifetime (Section 14) ([#67](https://github.com/OpenPiste/protocols/issues/67)). **Breaking for Tier A implementations:** the provisioning topics changed from `openpiste/_provision/request` and `openpiste/_provision/response/{device_id}` to `openpiste/_system/provision/request` and `openpiste/_system/authenticator/response/{device_id}`. |
 | December 2026 | Section 10: a component does not depend on recognising a refused certificate, and sends a provisioning request over an anonymous connection when its own fails. |
 
