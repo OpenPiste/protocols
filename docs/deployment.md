@@ -437,6 +437,15 @@ includes Cyrano over UDP, which has no authentication, when the CMS uses the bro
 Buttons on the component and directly connected remotes are not affected. A component
 without a credential, for example in a club, can stay open.
 
+**A refusal can look like a network failure.** The broker may close the connection before
+the component has read the TLS alert, and with TLS 1.3 the refusal arrives only after the
+handshake seems complete. A component therefore MUST NOT depend on recognising a refusal.
+
+When the operator enters a ticket code while the component has no connection with its
+credentials, it SHOULD send the provisioning request over an anonymous connection, as on
+first use, without requiring a reset. On that connection it publishes nothing but the
+request, and sets no Last Will. It keeps its stored credentials until the grant.
+
 **Lending a component (recommendation for operators).** When a component leaves its
 owner's custody, for example when it is lent to another event, the owner SHOULD reset it
 and revoke its certificates. This is what protects the home deployment: whoever holds a
@@ -636,6 +645,7 @@ be treated as a breaking requirement for existing deployments.
 |---|---|
 | December 2026 | Approval by the operator without a ticket code, piste assignment in the response, and denial reasons (Section 8); the open form for club networks (Section 7); other ways to control a component (Section 10); ways to get a component onto the network (Section 16) ([#42](https://github.com/OpenPiste/protocols/issues/42)). `code` in the request is now optional. |
 | December 2026 | New document. Section 30 of Level 2 moved here (Sections 4–9, 15, 16), with: the authenticator as a separate role, one per deployment (Sections 2, 11); the `_` reservation and the `_system` topics (Section 3); credentials on a component (Section 10); CRL renewal (Section 8); slots (Section 11); the component profile, including verifying the broker by its name (Section 12, [#70](https://github.com/OpenPiste/protocols/issues/70)); broker requirements (Section 13); the broker's lifetime (Section 14) ([#67](https://github.com/OpenPiste/protocols/issues/67)). **Breaking for Tier A implementations:** the provisioning topics changed from `openpiste/_provision/request` and `openpiste/_provision/response/{device_id}` to `openpiste/_system/provision/request` and `openpiste/_system/authenticator/response/{device_id}`. |
+| December 2026 | Section 10: a component does not depend on recognising a refused certificate, and sends a provisioning request over an anonymous connection when its own fails. |
 
 ---
 
