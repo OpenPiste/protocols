@@ -347,6 +347,15 @@ CRL renewal would mean provisioning every device again. Therefore:
   without one when its authenticated connection fails. Otherwise disturbing that
   connection would be enough to push it onto the open path.
 
+**A refusal can look like a network failure.** The broker may close the connection before
+the component has read the TLS alert, and with TLS 1.3 the refusal arrives only after the
+handshake seems complete. A component therefore MUST NOT depend on recognising a refusal.
+
+When the operator enters a ticket code while the component has no connection with its
+credentials, it SHOULD send the provisioning request over an anonymous connection, as on
+first use, without requiring a reset. On that connection it publishes nothing but the
+request, and sets no Last Will. It keeps its stored credentials until the grant.
+
 **Lending a component (recommendation for operators).** When a component leaves its
 owner's custody, for example when it is lent to another event, the owner SHOULD reset it
 and revoke its certificates. This is what protects the home deployment: whoever holds a
@@ -540,6 +549,7 @@ be treated as a breaking requirement for existing deployments.
 | Date | Change |
 |---|---|
 | December 2026 | New document. Section 30 of Level 2 moved here (Sections 4–9, 15, 16), with: the authenticator as a separate role, one per deployment (Sections 2, 11); the `_` reservation and the `_system` topics (Section 3); credentials on a component (Section 10); CRL renewal (Section 8); slots (Section 11); the component profile, including verifying the broker by its name (Section 12, [#70](https://github.com/OpenPiste/protocols/issues/70)); broker requirements (Section 13); the broker's lifetime (Section 14) ([#67](https://github.com/OpenPiste/protocols/issues/67)). **Breaking for Tier A implementations:** the provisioning topics changed from `openpiste/_provision/request` and `openpiste/_provision/response/{device_id}` to `openpiste/_system/provision/request` and `openpiste/_system/authenticator/response/{device_id}`. |
+| December 2026 | Section 10: a component does not depend on recognising a refused certificate, and sends a provisioning request over an anonymous connection when its own fails. |
 
 ---
 
