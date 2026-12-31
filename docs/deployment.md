@@ -277,6 +277,12 @@ mistake or on purpose, and then receive each other's answers. Therefore:
 - A component MUST ignore a response whose `key_fingerprint` is not that of its own key.
 - Before it stores a certificate, a component MUST check that the certificate contains its
   own public key. Otherwise it could replace a working credential with one it cannot use.
+- A component MUST NOT store a certificate if the `role` in the response is not the one it
+  asked for.
+
+**After a denial.** After `denied`, a component MUST NOT send another request by itself: the
+operator starts a new one. Otherwise a component with a mistyped code could reach the limit
+of invalid codes alone (see "Ticket codes").
 
 **A lost grant.** The connection can drop just when the grant is sent. The component then
 sends the same request again, with the same `device_id` and CSR. For a few minutes after a
@@ -311,7 +317,9 @@ is the only protection of the exchange:
   id or address to subscribers, and `device_id` is chosen by the sender. It MUST
   therefore count failures globally: while any code is armed, it counts requests with
   an invalid code, and after a small number of them (RECOMMENDED: at most 10) it
-  disarms every armed code. The operator then issues a new one.
+  disarms every armed code. The operator then issues a new one. It SHOULD count copies of
+  the same request, with the same `code`, `device_id` and CSR, as one invalid code: MQTT can
+  deliver a QoS 1 message twice.
 - A broker MAY limit the message size and publish rate on
   `openpiste/_system/provision/request` against flooding. This is not required, because
   not every broker can do it.
@@ -330,6 +338,9 @@ the component:
   operator, who approves or rejects it. The component stays connected and waits. If it
   loses the connection, it sends the same request again, with the same `device_id` and
   CSR; this is not a new request.
+- If a repeated request has a different `role` or `device_label`, the authenticator MUST
+  ignore the difference: the first request counts. Anyone can copy a waiting request from
+  the request topic and change these fields, and the digits to compare would still match.
 - Every request MUST be approved by the operator. The authenticator MUST NOT approve one
   because it knows the `device_id`: anyone can read it on the request topic and use it
   with a CSR of their own. (In the open form it may, because there is nothing to protect.)
