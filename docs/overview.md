@@ -76,7 +76,7 @@ The **electronic scoresheet** follows the same pattern:
 
 **Following a pool from outside the venue.** A spectator who wants to see "the scoresheet" usually means the pool sheet: the matrix with all results and cards. There are two sources:
 
-- **Live, per piste:** the cloud bridge relays the Level 2 piste topics, including `software/record` and `scoresheet/record` (Level 2 Section 31). This is immediate, but provisional, and covers one piste.
+- **Live, per piste:** the cloud bridge relays the Level 2 piste topics, including `software/record` and `scoresheet/record` (Level 2 Section 31). This is immediate, but provisional. For a pool on several pistes, the `software/record` of each piste has the results of the whole pool, but each `scoresheet/record` only has the annotations of its own piste.
 - **Confirmed, per pool:** Level 3 (`pool/composition`, `pool/results` and the match messages). This is organised per pool, not per piste, so it also covers a pool that is fenced on several pistes at the same time.
 
 Level 3 does not yet carry the confirmed annotations (cards with reasons, medical notes) per match; see Section 8.
@@ -90,7 +90,8 @@ Piste data and tournament data are joined only through identifiers that both sid
 | Piste | `{piste_id}` topic segment (Level 1: also the EFP1.1 Piste field) | `piste` in the match message | — |
 | Competition | `competition` in `software/match`, `apparatus/match` and `software/record` | `{competition_id}` | the cloud identity message (Level 2 Section 31.5) |
 | Fencer | `id` in the `fencers` message | athlete `id` | — |
-| Bout | `competition` + `phase` + `poule` + `match` in the `match` message | `match_id`, with `phase_id` and `pool_id` | — |
+| Official | `id` in `officials` of `software/record` | `id` in the tournament officials roster | — |
+| Bout | `competition` + `phase` + `poule` + `match` in the `match` message; in `software/record`, `bouts[].id` instead of `match` (for a relay of a team match, see Level 2 Section 17) | `match_id`, with `phase_id` and `pool_id` | — |
 
 The bout needs no separate mapping: the live bout on a piste is the Level 3 match with that `piste` and status `"R"` (running).
 
@@ -124,7 +125,6 @@ identifier starts with `_`, and a bridge never relays these topics to the cloud.
 | Question | Issue |
 |---|---|
 | Level 3 does not carry the confirmed annotations per match (cards with reasons, medical notes, reserve), which a public pool sheet needs | [#53](https://github.com/OpenPiste/protocols/issues/53) |
-| How a pool fenced on several pistes at the same time maps to slots (`software/record` and `scoresheet/record` are per piste) | [#53](https://github.com/OpenPiste/protocols/issues/53) |
 | Who may publish on the cloud broker | [#19](https://github.com/OpenPiste/protocols/issues/19) |
 
 ---
