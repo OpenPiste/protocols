@@ -314,11 +314,11 @@ openpiste/+/software/connection       # software connection status from all pist
 | `apparatus/score` | apparatus | 1 | Yes | On score, card, or priority change |
 | `software/score` | software | 1 | No | On score, card, or priority correction pushed to the apparatus |
 | `apparatus/state` | apparatus | 1 | Yes | On apparatus state change |
-| `software/fencers` | software | 1 | No | On fencer, coach, or referee identity change |
+| `software/fencers` | software | 1 | No | On fencer or coach identity change |
 | `apparatus/fencers` | apparatus | 1 | Yes | On a referee-initiated left/right swap for the active bout |
 | `software/match` | software | 1 | No | On match or competition metadata change |
 | `apparatus/match` | apparatus | 1 | Yes | On any change to the match the apparatus is showing |
-| `software/record` | software | 1 | Yes | On slot assignment, bout confirmation, confirmed fencer swap, or piste transfer |
+| `software/record` | software | 1 | Yes | On slot assignment, bout confirmation, and any other change of its content, see Section 17 |
 | `apparatus/uw2f` | apparatus | 1 | Yes | On UW2F timer or P-card change |
 | `software/uw2f` | software | 1 | No | On UW2F timer or P-card seeding/correction pushed to the apparatus (piste transfer) |
 | `apparatus/medical` | apparatus | 1 | Yes | On medical timeout event or timer update |
@@ -804,8 +804,8 @@ that piste.
   left/right assignment, including any already-recorded score and card data, so it
   stays attached to the correct fencer rather than to whichever column it was
   previously stored under (see `Bout.swapSides`, `services/bouts.js`) — then
-  re-publish `software/fencers` and `software/record` (same `slot_id`, same
-  `bouts[n].id`, `left`/`right` exchanged — see Section 17) so every other subscriber
+  re-publish `software/fencers` and `software/record` (same `slot_id`, same bout
+  `id`, `left_id`/`right_id` exchanged — see Section 17) so every other subscriber
   converges on the same corrected assignment. Section 18 covers what a scoresheet does
   with this.
 - **Anything else** (one id unchanged and the other different, both different, or any
@@ -818,7 +818,7 @@ that piste.
   unresolved, software MUST NAK it (see Section 25.4) rather than register a result
   against an unconfirmed fencer assignment.
 
-The message is structured in three sections: `left`, `right`, and `common`.
+The message is structured in two sections: `left` and `right`.
 
 ### Payload
 
@@ -854,22 +854,18 @@ The message is structured in three sections: `left`, `right`, and `common`.
       "name":   "J. Dupont",
       "nation": "FRA"
     }
-  },
-  "common": {
-    "referee": {
-      "id":     "132",
-      "name":   "J. Smith",
-      "nation": "GBR"
-    }
   }
 }
 ```
 
-`common.referee` names the piste's primary referee — the only officiating
-identity the apparatus (and Cyrano-compatible systems) needs to know about.
-A bout may have additional officials assigned — a second referee, a video
-official, assessors — but those are a scoresheet/display concern, not an
-apparatus one, and are published in `software/record` (Section 17) instead.
+The referee and the other officials are not in this message: the apparatus does not need
+them. They are in `software/record` (Section 17).
+
+**Bridge to EFP1.1.** An EFP1.1 message has room for one referee. A bridge that translates
+Level 2 to EFP1.1 takes the referee from `software/record`: the one with role `"P"` in the
+`officials` of the active bout or, if the bout has none, the only one with role `"P"` in the
+`officials` of the slot. If several referees share the slot and the bout does not say who
+referees it, the bridge leaves the referee empty.
 
 ### Fields
 
@@ -894,9 +890,6 @@ apparatus one, and are published in `software/record` (Section 17) instead.
 | `right.coach.id` | string | O | Right fencer coach identifier |
 | `right.coach.name` | string | O | Right fencer coach name |
 | `right.coach.nation` | string | O | Right fencer coach nation |
-| `common.referee.id` | string | O | Referee identifier |
-| `common.referee.name` | string | O | Referee name |
-| `common.referee.nation` | string | O | Referee nation |
 
 Optional fields SHOULD be omitted when not available. Receivers MUST handle their absence gracefully.
 
@@ -919,6 +912,8 @@ Published by software when match or competition metadata changes, including roun
 It exists so that displays, repeaters and late subscribers that only read `apparatus/*` have the current match context without waiting for software, and so that the apparatus can recover the match after a reboot (Section 4.5). Software MUST NOT treat `apparatus/match` as an instruction or as a correction of its own data: software remains the source of match data, and the apparatus is the authority only on what it is currently showing. `apparatus/match` is always a complete message: every mandatory field is present. `weapon`, `type`, `phase_type` and `round` carry the apparatus's current values. `apparatus/match` also always includes `periods`, with the number of periods the apparatus is using: the value received from software, or the apparatus's own derivation when software sent none (see "Round and number of periods" below). Software can check from it that the apparatus runs the bout in the intended format. Identifying fields the apparatus has no data for, for example between bouts or before any software has connected, are sent as empty strings (`competition`, `phase`, `poule`) or `0` (`match`).
 
 **Identity of a bout.** The fields `competition`, `phase`, `poule` and `match` together identify a bout. Because `competition` is unique within the tournament, so is this combination. Fencer identifiers are not part of it: they can change sides in a swap.
+
+`match` is the official number of the bout in its pool or tableau. It never changes, even if the bouts are fenced in a different order or on a different piste. In a team match, `match` is the number of the team match, and `round` is the number of the relay within it. `software/record` uses the same numbers (Section 17).
 
 ### Payload
 
@@ -953,7 +948,7 @@ It exists so that displays, repeaters and late subscribers that only read `appar
 | `phase_type` | string | M | — | Phase type — see values below |
 | `phase` | string | M | — | Phase identifier |
 | `poule` | string | M | — | Poule or tableau identifier |
-| `match` | integer | M | — | Match number |
+| `match` | integer | M | — | Official number of the bout in its pool or tableau; for a team match, the number of the team match |
 | `round` | integer | M | `1` | Current round or period, from 1 to the number of periods |
 | `periods` | integer | O | see below | Number of periods (rounds) in the bout, e.g. `1` for a pool bout, `3` for an individual DE bout, `9` for a team match |
 | `scheduled` | string | O | — | Scheduled start time as `"HH:MM"` |
@@ -987,13 +982,13 @@ The EFP1.1 DISP message (Level 1) has no number-of-periods field. An apparatus r
 **QoS:** 1
 **Retained:** Yes
 
-Published by the competition management software to describe the full context of the current piste assignment: the ordered list of participants, the list of bouts with their identities and results so far, and the `slot_id` that ties this record to the scoresheet's annotation log.
+Published by the competition management software to describe the full context of the current piste assignment: the officials, the participants, the list of bouts with their results so far, and the `slot_id` that ties this record to the scoresheet's annotation log.
 
-A *slot* is the unit of work assigned to a piste for a given session — a pool round or a range of DE bouts. `software/record` is published when a slot is first assigned (bouts listed, no results yet), updated after each bout is confirmed (ACK received), and republished in full on a piste transfer.
+A *slot* is the unit of work assigned to a piste for a given session — a pool, a range of DE bouts, or a team match. A slot is always on one piste, and all its bouts belong to the same pool, tableau or team match. `software/record` is published when a slot is first assigned (bouts listed, no results yet), updated after each bout is confirmed (ACK received), and republished in full on a piste transfer.
 
 Unlike `software/fencers` and `software/match` — which target the scoring apparatus and describe only the active bout — `software/record` targets display components (scoresheets, scoreboards, monitors) and describes the entire slot. The apparatus does not subscribe to this topic.
 
-`software/record` is also the canonical home for the slot's full officiating roster — the primary referee plus any second referee, video official, or assessors assigned to it. `software/fencers` carries only the single `common.referee` field the apparatus needs (Section 15); everything else about who's officiating belongs here, since it is scoresheet/display-facing and retained, so a reconnecting scoresheet gets the full roster immediately rather than waiting for the next apparatus-facing publish.
+**Each person is described once.** `officials` and `participants` contain the names and nations. Everything else, in this message and in the annotations of the scoresheet, refers to a person by `id`. Receivers MUST look up officials and participants by `id`, not by their place in the list.
 
 **Retained rationale:** `software/fencers` and `software/match` are not retained because a stale assignment could mislead the apparatus on reconnect (see Section 4.5). `software/record` does not carry this risk — display components can render the last-known state immediately and update incrementally on each new message. Retained delivery means a scoresheet or monitor connecting mid-slot receives the full slot context without waiting for the next bout transition.
 
@@ -1007,28 +1002,15 @@ Unlike `software/fencers` and `software/match` — which target the scoring appa
   "slot_id":     "f47ac10b-58cc-4372-a567-0e02b2c3d479",
   "competition": "efj-eq",
   "phase_type":  "pool",
+  "phase":       "1",
+  "poule":       "A",
   "label":       "Pool A",
-  "active_bout": 3,
-  "referee": {
-    "id":     "132",
-    "name":   "J. Smith",
-    "nation": "GBR"
-  },
-  "referee2": {
-    "id":     "145",
-    "name":   "K. Andersson",
-    "nation": "SWE"
-  },
-  "video_official": {
-    "id":     "ref002",
-    "name":   "L. Dubois",
-    "nation": "FRA"
-  },
-  "assessor1": {
-    "id":     "88",
-    "name":   "R. Kim",
-    "nation": "KOR"
-  },
+  "active_bout": 2,
+  "officials": [
+    { "id": "132", "name": "J. Smith",     "nation": "GBR", "role": "P" },
+    { "id": "145", "name": "K. Andersson", "nation": "SWE", "role": "P" },
+    { "id": "150", "name": "E. Novak",     "nation": "CZE" }
+  ],
   "participants": [
     { "position": 1, "id": "32", "name": "B. Panini", "nation": "ITA", "club_abbr": "CSR" },
     { "position": 2, "id": "28", "name": "P. Martin", "nation": "FRA", "club_abbr": "CEP" },
@@ -1037,25 +1019,29 @@ Unlike `software/fencers` and `software/match` — which target the scoring appa
   "bouts": [
     {
       "id": 1,
-      "left":   { "id": "32", "name": "B. Panini", "nation": "ITA" },
-      "right":  { "id": "28", "name": "P. Martin", "nation": "FRA" },
-      "result": { "left_score": 5, "right_score": 3, "left_status": "V", "right_status": "D" }
+      "left_id":   "32",
+      "right_id":  "28",
+      "officials": [{ "id": "132", "role": "P" }],
+      "result":    { "left_score": 5, "right_score": 3, "left_status": "V", "right_status": "D" }
     },
     {
       "id": 2,
-      "left":   { "id": "15", "name": "A. Koch",   "nation": "GER" },
-      "right":  { "id": "32", "name": "B. Panini", "nation": "ITA" },
-      "result": null
+      "left_id":   "15",
+      "right_id":  "32",
+      "officials": [{ "id": "150", "role": "P" }],
+      "result":    null
     },
     {
       "id": 3,
-      "left":   { "id": "28", "name": "P. Martin", "nation": "FRA" },
-      "right":  { "id": "15", "name": "A. Koch",   "nation": "GER" },
-      "result": null
+      "left_id":   "28",
+      "right_id":  "15",
+      "result":    null
     }
   ]
 }
 ```
+
+In this example, J. Smith and K. Andersson share the pool. J. Smith refereed bout 1, E. Novak stands in for bout 2 only, and for bout 3 it is not known yet which of the two will referee.
 
 ### Fields
 
@@ -1065,45 +1051,139 @@ Unlike `software/fencers` and `software/match` — which target the scoring appa
 | `version` | string | M | — | Protocol version |
 | `seq` | integer | M | — | Global sequence counter |
 | `slot_id` | string | M | — | Opaque slot identifier generated by the CMS when the slot is assigned to a piste. Unchanged on piste transfer. CMS implementations SHOULD use UUID v4. |
-| `phase_type` | string | M | — | Phase type — same values as in `software/match` |
 | `competition` | string | M | — | Identifier of the competition this slot belongs to — same value as `competition` in `software/match`. When the venue is bridged to a cloud broker, this is the competition `id` from the tournament identity message (Section 31.5); see Section 31.4 |
+| `phase_type` | string | M | — | Phase type — same value as in `software/match` |
+| `phase` | string | M | — | Phase identifier — same value as in `software/match` |
+| `poule` | string | M | — | Poule or tableau identifier — same value as in `software/match` |
+| `match` | integer | O | — | Number of the team match — same value as in `software/match`. Mandatory for a team match, absent otherwise. |
 | `label` | string | O | — | Human-readable slot label (e.g. `"Pool A"`, `"Round of 32"`) |
-| `active_bout` | integer | O | — | `id` of the currently active bout; matches `match` in `software/match`. Absent if no bout is currently active. **Set only in response to an apparatus-originated `NEXT` or `PREV` control command** — never predicted or advanced by the CMS on its own (e.g. on bout confirmation, or on slot activation). The apparatus is the sole authority for which bout is actually active; the CMS republishing a guess here risks disagreeing with what the apparatus operator actually does next (a `PREV` press, a different bout chosen by dynamic reordering, etc.), leaving display components out of sync with the piste. |
-| `referee` | object | O | — | Primary referee — `{id, name, nation}`, same shape as `common.referee` in `software/fencers` |
-| `referee2` | object | O | — | Second referee — present when the slot has two referees assigned (common in team competitions) |
-| `video_official` | object | O | — | Video review official assigned to this slot |
-| `assessor1` | object | O | — | First assessor assigned to this slot |
-| `assessor2` | object | O | — | Second assessor assigned to this slot |
-| `participants` | array | O | `[]` | Ordered participant list. SHOULD be present for pool rounds to enable matrix rendering. MAY be omitted for DE rounds — fencer identities are available within each bout object. |
-| `participants[].position` | integer | M | — | 1-based position in the ordered list; used for matrix row/column ordering |
+| `active_bout` | integer | O | — | `id` of the currently active bout. Absent if no bout is currently active. **Set only in response to an apparatus-originated `NEXT` or `PREV` control command** — never predicted or advanced by the CMS on its own (e.g. on bout confirmation, or on slot activation). The apparatus is the sole authority for which bout is actually active; the CMS republishing a guess here risks disagreeing with what the apparatus operator actually does next (a `PREV` press, a different bout chosen by dynamic reordering, etc.), leaving display components out of sync with the piste. |
+| `officials` | array | O | `[]` | The officials of this slot — see "Officials" below |
+| `officials[].id` | string | M | — | Identifier of the official. If the CMS also publishes Level 3, the same `id` as in the tournament officials roster (Level 3 Section 10) |
+| `officials[].name` | string | M | — | Name |
+| `officials[].nation` | string | O | — | IOC 3-letter nation code |
+| `officials[].role` | string | O | — | Role in every bout of this slot, unless the bout says otherwise. Absent if the person has no fixed role in this slot. |
+| `teams` | array | O | — | The two teams. Mandatory for a team match, absent otherwise — see "Team matches" below |
+| `teams[].id` | string | M | — | Team identifier |
+| `teams[].name` | string | M | — | Team name |
+| `teams[].nation` | string | O | — | IOC 3-letter nation code |
+| `teams[].team` | string | O | — | `"A"` or `"B"`, decided by the draw before the match. Absent until the draw has been made. |
+| `participants` | array | M | — | Everyone who can appear in the bouts, as far as known. MAY be empty. |
 | `participants[].id` | string | M | — | Fencer identifier |
 | `participants[].name` | string | M | — | Fencer name |
 | `participants[].nation` | string | O | — | IOC 3-letter nation code |
 | `participants[].club_abbr` | string | O | — | Club abbreviation |
-| `bouts` | array | M | — | Ordered list of bouts in this slot, in official bout order |
-| `bouts[].id` | integer | M | — | Bout identifier — 1-based, local within the slot. Matches `match` in `software/match` for the active bout. |
-| `bouts[].left` | object | M | — | Left fencer identity — same structure as `left.fencer` in `software/fencers` |
-| `bouts[].right` | object | M | — | Right fencer identity |
-| `bouts[].result` | object | O | `null` | Null or absent until the bout is confirmed (ACK received). Fields: `left_score` (integer), `right_score` (integer), `left_status` (string), `right_status` (string) — same value range as `apparatus/score`. |
+| `participants[].position` | integer | O | — | The fencer's number. Mandatory in a pool: the number on the pool sheet, starting at 1, used for the rows and columns of the matrix. In a team match: see "Team matches". |
+| `participants[].team` | string | O | — | `"A"` or `"B"`. Mandatory in a team match, absent otherwise. |
+| `participants[].reserve` | boolean | O | `false` | Team matches only: `true` for a reserve |
+| `bouts` | array | M | — | List of bouts, in the planned order |
+| `bouts[].id` | integer | M | — | Official number of the bout — see "Identity and order of the bouts" below |
+| `bouts[].left_id` | string | M | — | `id` of the participant on the left; `null` if not known yet |
+| `bouts[].right_id` | string | M | — | `id` of the participant on the right; `null` if not known yet |
+| `bouts[].piste` | string | O | — | Pools on several pistes only: the `{piste_id}` of the piste where the bout is planned, is being fenced or was fenced — see "A pool on several pistes" below |
+| `bouts[].officials` | array | O | — | Who has which role in this bout: a list of `{id, role}`, both mandatory — see "Officials" below |
+| `bouts[].result` | object | O | `null` | Null or absent until the bout is confirmed (ACK received). Fields: `left_score` (integer), `right_score` (integer), `left_status` (string), `right_status` (string) — same value range as `apparatus/score`. For a relay of a team match, see "Team matches" below. |
 | `bouts[].annotations` | array | O | — | Absent in normal operation. Present only on piste transfer to carry accumulated annotations to the new piste — see below. Each element has the same structure as an element of `annotations[]` in `scoresheet/record` (Section 18), except that `bout_id` is optional: the enclosing `bouts[]` entry already gives the bout. If `bout_id` is present, it MUST equal that entry's `id`. |
+
+### Identity and order of the bouts
+
+Bouts are not always fenced in the planned order: a referee may be neutral for only some of them, or a fencer may need more rest. The place of a bout in the list therefore says nothing about which bout it is.
+
+- `bouts[].id` is the official number of the bout in its pool or tableau, not in the slot. In a team match, it is the number of the relay. It never changes, whatever the order in which the bouts are fenced and whichever piste they are fenced on.
+- In an individual competition, `bouts[].id` is the same number as `match` in `software/match`. In a team match, it is the same number as `round`, and `match` in this record is the same number as `match` there.
+- `competition`, `phase`, `poule` and `bouts[].id` (in a team match, also `match`) therefore identify a bout, as in Section 16.
+- Receivers MUST look up a bout by its `id` and MUST NOT use its place in the list. This also applies to `active_bout`, and to `bout_id` in annotations and events (Sections 18 and 22).
+- The order of `bouts` is the planned order and may change. In a team match, the order is fixed (FIE Organisation Rules, o.99.3).
+
+### Officials
+
+The roles are those of Level 3, Section 21.6:
+
+| Role | Meaning |
+|------|---------|
+| `"P"` | Piste referee |
+| `"V"` | Video referee |
+| `"A"` | Assistant referee: one of the two judges who assist the piste referee (FIE Technical Rules, t.48) |
+
+Two referees often share a slot, and who does what can then change from bout to bout. The assignment to the slot and the role in a bout are therefore separate.
+
+**`officials`** lists the officials of the slot, and everyone else who officiates in one of its bouts.
+- With a `role`, the person has that role in every bout of the slot, unless `bouts[].officials` says otherwise. Several entries with `"P"` share the bouts.
+- Without a `role`, the person has no fixed role in the slot, and only the bouts say what they do. Examples are two referees who alternate between `"P"` and `"V"`, and a stand-in for one bout.
+- There is no maximum number of officials, and every role can occur in every phase, for example a video referee in a pool.
+- Referees who share the bouts do not alternate in a fixed order, so a receiver MUST NOT derive one from the list.
+
+**`bouts[].officials`** says who has which role in that bout. Each `id` MUST be in the `officials` of the slot.
+- Before the bout, it is the assignment by the software, for example because only one of the two referees is neutral.
+- After the bout, it is who actually officiated, if that was reported (the `OFFICIALS` event, Section 22).
+- If it is absent, only the assignment to the slot is known.
+
+### A pool on several pistes
+
+A pool can be fenced on two or more pistes at the same time. Each piste then has its own slot, with its own `slot_id` and `officials`, and its own `software/record` and `scoresheet/record`. What the pistes share is the pool: `competition`, `phase` and `poule` are the same in each record.
+
+- Each record lists all participants and all bouts of the pool, with the same `id`s, and is published again after every result on any of the pistes. Each scoresheet can therefore show the complete pool.
+- `bouts[].piste` says on which piste a bout is planned, is being fenced or was fenced. If it is absent, the bout is not assigned to a piste yet.
+- `active_bout` is the active bout on the piste of this record.
+- `bouts[].officials` is given only for the bouts on the piste of this record, because its `officials` lists only the officials of this piste.
+- Software may decide at every `NEXT` which bout comes next, for example based on actual progress and rest times. The apparatus loads what it receives, so nothing changes for it.
+
+Example, part of the record of piste 5:
+
+```json
+"bouts": [
+  { "id": 1, "left_id": "32", "right_id": "28", "piste": "5", "result": null },
+  { "id": 2, "left_id": "15", "right_id": "41", "piste": "6", "result": null },
+  { "id": 3, "left_id": "28", "right_id": "15", "result": null }
+]
+```
+
+### Team matches
+
+Before a team match, a draw decides which team is A and which is B. The captains then give the order of their fencers: those of team A are numbered 1, 2 and 3, those of team B 4, 5 and 6, each team with or without a reserve. These numbers determine the order of the relays (FIE Organisation Rules, o.99.3 and o.99.4).
+
+```json
+"match": 2,
+"teams": [
+  { "team": "A", "id": "ita-team", "name": "ITA", "nation": "ITA" },
+  { "team": "B", "id": "fra-team", "name": "FRA", "nation": "FRA" }
+],
+"participants": [
+  { "team": "A", "position": 1,   "id": "32", "name": "B. Panini", "nation": "ITA" },
+  { "team": "A", "reserve": true, "id": "35", "name": "G. Conti",  "nation": "ITA" },
+  { "team": "B", "position": 4,   "id": "28", "name": "P. Martin", "nation": "FRA" }
+]
+```
+
+(Shortened: a full record lists all fencers and reserves of both teams.)
+
+- A reserve has `"reserve": true` and no `position`. A team can have more than one reserve: veteran teams may have two (o.119).
+- Until the draw has been made, `teams[].team` is absent and `participants` is empty. Once a captain has given the order, the fencers of that team are listed. Until then, `left_id` and `right_id` of the relays concerned are `null`.
+- `team`, `position` and `reserve` do not change during the match. After a substitution (Section 25.7), only `left_id` or `right_id` changes, in the relays that the other fencer takes over.
+- The `result` of a relay follows the same rule as `apparatus/score` (Section 13): `left_score` and `right_score` are the team scores at the end of the relay. The optional fields `left_round_score` and `right_round_score` are the scores in that relay only. For example, if the score goes from 5 : 3 to 10 : 9, with both teams on the same side as before, the result is `{ "left_score": 10, "right_score": 9, "left_round_score": 5, "right_round_score": 6, … }`.
+- A and B do not mean left and right. The side of a fencer follows from `left_id` and `right_id` of each relay.
 
 ### Published when
 
 | Event | What changes in the payload |
 |-------|----------------------------|
-| Slot assigned to piste (scoresheet `NEXT_SLOT`, see below) | Full payload; all `result` fields null; `active_bout` absent — no bout is active until the apparatus itself requests one |
-| Bout confirmed (ACK) | `bouts[n].result` filled in; `active_bout` reverts to absent — the CMS does not predict what bout comes next; see the `active_bout` field note above |
+| Slot assigned to piste (scoresheet `NEXT_SLOT`, see below) | Full payload; no results yet, except those of a pool that is already being fenced on another piste; `active_bout` absent — no bout is active until the apparatus itself requests one |
+| Bout confirmed (ACK), on this piste or on another piste with the same pool | `result` of that bout filled in; if the bout was on this piste, `active_bout` reverts to absent — the CMS does not predict what bout comes next; see the `active_bout` field note above |
 | Apparatus `NEXT`/`PREV` (Section 24) | `active_bout` set to the bout the apparatus actually requested |
-| Confirmed fencer swap (Section 15) | `bouts[n].left`/`right` exchanged for the affected bout only — same `slot_id`, same `bouts[n].id`, everything else unchanged. See Section 18 for what the scoresheet does with this. |
-| Piste transfer | Full payload on the new piste's topic — same `slot_id`, same bouts, same results, same `active_bout`; `bouts[n].annotations` populated for completed bouts |
+| Confirmed fencer swap (Section 15) | `left_id`/`right_id` exchanged for the affected bout only — same `slot_id`, same bout `id`, everything else unchanged. See Section 18 for what the scoresheet does with this. |
+| Officials assigned, changed or reported (Section 22) | `officials`, `bouts[].officials` |
+| Planned order or piste of the bouts changed | Order of `bouts`, `bouts[].piste` |
+| Team match: draw made, or order of a team given | `teams[].team`, `participants`, `left_id`/`right_id` of the relays |
+| Team match: substitution (Section 25.7) | `left_id` or `right_id` of the relays concerned |
+| Piste transfer | Full payload on the new piste's topic — same `slot_id`, same bouts, same results, same `active_bout`; `bouts[].annotations` populated for completed bouts |
 
 ### Piste transfer
 
-When the CMS reassigns a slot to a different piste (equipment failure, scheduling change), it publishes `software/record` on the **new piste's topic** with the same `slot_id`, the same bouts and results, and any annotations accumulated from `scoresheet/event` messages included in `bouts[n].annotations`. The scoresheet on the new piste bootstraps from this retained message and publishes a matching `scoresheet/record` (Section 18) to re-establish the annotation log on the new piste.
+When the CMS reassigns a slot to a different piste (equipment failure, scheduling change), it publishes `software/record` on the **new piste's topic** with the same `slot_id`, the same bouts and results, and any annotations accumulated from `scoresheet/event` messages included in `bouts[].annotations`. The scoresheet on the new piste bootstraps from this retained message and publishes a matching `scoresheet/record` (Section 18) to re-establish the annotation log on the new piste.
 
 This mirrors the apparatus recovery pattern: the CMS republishes `software/fencers` and `software/match`, and the apparatus loads its current state from those messages. The same principle applies here — the CMS is the authoritative source for the current state of any slot, and display components treat its retained messages as their starting point.
 
-A piste transfer is not assumed to preserve any physical continuity — the new piste may have a different apparatus, a different location, or both. Anything the CMS itself holds (the bout list, results so far, the officiating roster, and — carried over as a known fact, not a new prediction — `active_bout`) is republished as above. Anything only the old apparatus knew (current score, cards, priority, elapsed clock time, UW2F timer) cannot be recovered from `software/record` alone; the CMS separately seeds the new piste's apparatus with `software/score`, `software/clock`, and `software/uw2f` set to the old apparatus's last-known values, so an in-progress bout resumes rather than restarting from zero. See Sections 11, 13, and 19.
+A piste transfer is not assumed to preserve any physical continuity — the new piste may have a different apparatus, a different location, or both. Anything the CMS itself holds (the bout list, results so far, the officials, and — carried over as a known fact, not a new prediction — `active_bout`) is republished as above. Anything only the old apparatus knew (current score, cards, priority, elapsed clock time, UW2F timer) cannot be recovered from `software/record` alone; the CMS separately seeds the new piste's apparatus with `software/score`, `software/clock`, and `software/uw2f` set to the old apparatus's last-known values, so an in-progress bout resumes rather than restarting from zero. See Sections 11, 13, and 19.
 
 ### Slot navigation (scoresheet-initiated)
 
@@ -1113,6 +1193,8 @@ A piste can have more than one slot queued (e.g. several pool rounds scheduled b
 - **`PREV_SLOT`** requests reactivation of the previous slot for this piste. The CMS MUST ignore the command and publish nothing unless the currently active slot has zero confirmed bouts (i.e. `bouts[].result` is null for every bout) — stepping back once real results exist would silently undo them, which is a distinct, deliberate operation outside the scope of this command.
 
 Neither command sets `active_bout`, for the same reason ACK does not (see the `active_bout` field note above): which bout is actually loaded is known only once the apparatus itself issues its own `NEXT`/`PREV`.
+
+For a pool on several pistes, only the bouts with the piste of this record in `bouts[].piste` count for both commands. Bouts on other pistes, and bouts that are not assigned to a piste, do not.
 
 ---
 
@@ -1146,7 +1228,7 @@ This message is the complement to `software/record` (Section 17): the CMS owns b
       "card":    "yellow",
       "reason":  "Corps-à-corps",
       "ts":      1715539200789,
-      "official": { "id": "132", "name": "J. Smith", "role": "referee" }
+      "official_id": "132"
     },
     {
       "bout_id": 1,
@@ -1174,8 +1256,11 @@ This message is the complement to `software/record` (Section 17): the CMS owns b
 | `annotations[].side` | string | O | `"left"` or `"right"` — for side-specific annotations |
 | `annotations[].card` | string | O | Card type: `"yellow"`, `"red"`, `"black"` — for CARD_REASON events |
 | `annotations[].reason` | string | O | Recorded reason or note |
+| `annotations[].fencer_id` | string | O | The fencer who comes in — for RESERVE events (Section 22) |
+| `annotations[].replaced_id` | string | O | The fencer who is replaced — for RESERVE events (Section 22) |
+| `annotations[].officials` | array | O | Who officiated — for OFFICIALS events (Section 22) |
 | `annotations[].ts` | integer | M | Timestamp of the annotation — see Section 28 |
-| `annotations[].official` | object | O | Deciding official — same shape and meaning as `official` in `scoresheet/event` (Section 22) |
+| `annotations[].official_id` | string | O | The official who made the decision — same meaning as in `scoresheet/event` (Section 22) |
 
 ### Scoresheet startup and reconnect sequence
 
@@ -1194,12 +1279,11 @@ When the scoresheet receives a new `software/record` with a different `slot_id`,
 ### Fencer swap mid-bout
 
 The scoresheet follows the scoring apparatus, not the other way around. When it receives
-a new `software/record` with the **same** `slot_id` but a `bouts[n].left`/`right` pair
-that has changed for a `bouts[n].id` it already knows — with everything else in that
-bout entry unchanged — that is a confirmed fencer swap (Section 15), not a slot change,
-and the scoresheet MUST NOT clear its annotation list. Software only ever republishes
-`software/record` this way after validating the swap itself, so the scoresheet does not
-need to re-validate it.
+a new `software/record` with the **same** `slot_id` in which `left_id` and `right_id` of a
+bout it already knows (the same `id`) are exchanged, that is a confirmed fencer swap
+(Section 15), not a slot change, and the scoresheet MUST NOT clear its annotation list.
+Software only ever republishes `software/record` this way after validating the swap
+itself, so the scoresheet does not need to re-validate it.
 
 Instead, the scoresheet exchanges `side` on every existing annotation in its own
 `scoresheet/record` for that `bout_id` (`"left"` ↔ `"right"`) — so a card recorded
@@ -1208,6 +1292,10 @@ fencer, who is now on the right — and republishes its own corrected `scoreshee
 This mirrors exactly what software itself does to its own bout/score/card records on
 the same event (Section 15); the two update independently, driven by the same
 underlying fact, without either waiting on the other.
+
+Any other change of `left_id` or `right_id` is not a swap. For example, a fencer becomes
+known, or a reserve comes in (Section 25.7). The scoresheet then leaves `side` in its
+annotations as it is.
 
 ---
 
@@ -1361,7 +1449,7 @@ Published when a video review is requested or resolved. Carries both the current
         "round":   1,
         "time_ms": 89250,
         "granted": false,
-        "official": { "id": "ref002", "name": "L. Dubois" }
+        "official_id": "ref002"
       }
     ]
   },
@@ -1392,7 +1480,7 @@ Published when a video review is requested or resolved. Carries both the current
 | `round` | integer | Round or period in which the call was made |
 | `time_ms` | integer | Stopwatch value in milliseconds at the moment of the call |
 | `granted` | boolean | `true` — granted; `false` — denied. Absent if not yet resolved. |
-| `official` | object | Video official who resolved this call — `{id, name}`. Absent while unresolved. |
+| `official_id` | string | The video referee who resolved this call: the `id` of an entry in `officials` of `software/record` (Section 17). Absent while unresolved, or if not known. |
 
 **Initial call counts by phase:**
 - Pool matches and team matches: 1 call per fencer
@@ -1424,16 +1512,13 @@ For the full accumulated annotation history — needed by late-joining displays 
   "version":   "1.0",
   "seq":       52,
   "ts":        1715539200789,
+  "slot_id":   "f47ac10b-58cc-4372-a567-0e02b2c3d479",
   "bout_id":   1,
   "event":     "CARD_REASON",
   "side":      "left",
   "card":      "yellow",
   "reason":    "Corps-à-corps",
-  "official": {
-    "id":   "132",
-    "name": "J. Smith",
-    "role": "referee"
-  }
+  "official_id": "132"
 }
 ```
 
@@ -1445,14 +1530,16 @@ For the full accumulated annotation history — needed by late-joining displays 
 | `version` | string | M | Protocol version |
 | `seq` | integer | M | Global sequence counter |
 | `ts` | integer | M | Timestamp of the annotation — see Section 28 |
-| `bout_id` | integer | O | Identifies which bout in the current slot this annotation belongs to. Matches `bouts[].id` in `software/record`. Absent if the annotation is not bout-specific. |
+| `slot_id` | string | M | The `slot_id` of the `software/record` this annotation belongs to. Without it, an event that arrives just after a slot change could be linked to the wrong bout or official. |
+| `bout_id` | integer | O | Identifies which bout of that slot this annotation belongs to. Matches `bouts[].id` in `software/record`. Absent if the annotation is not bout-specific. |
 | `event` | string | M | Event type — see defined values below |
 | `side` | string | O | `"left"` or `"right"` — for side-specific events |
 | `card` | string | O | Card type: `"yellow"`, `"red"`, `"black"` — for CARD_REASON events |
 | `reason` | string | O | Free text reason or note recorded by the table official |
-| `official.id` | string | O | Identifies which official made this specific decision — distinct from the roster in `software/record`, which only says who is assigned to the bout. Matches the `id` of one of `software/record`'s `referee`/`referee2`/`assessor1`/`assessor2`. Absent if not attributed to a specific official. |
-| `official.name` | string | O | Deciding official's name |
-| `official.role` | string | O | `"referee"`, `"referee2"`, `"assessor1"`, or `"assessor2"` — the deciding official's capacity on this slot |
+| `fencer_id` | string | O | The fencer who comes in — for RESERVE events, same meaning as in `control` (Section 24) |
+| `replaced_id` | string | O | The fencer who is replaced — for RESERVE events, same meaning as in `control` (Section 24) |
+| `officials` | array | O | Who officiated in the bout: a list of `{id, role}`, both mandatory, as in `bouts[].officials` — for OFFICIALS events |
+| `official_id` | string | O | The official who made this decision: the `id` of an entry in `officials` of `software/record` (Section 17). Absent if not attributed to a specific official. |
 
 ### Defined event values
 
@@ -1460,9 +1547,34 @@ For the full accumulated annotation history — needed by late-joining displays 
 |-------|-------------|
 | `"CARD_REASON"` | Reason recorded for a card — `bout_id`, `side`, `card`, and `reason` fields apply |
 | `"MEDICAL_NOTE"` | Medical timeout note — `side` and `reason` fields apply |
-| `"RESERVE"` | Reserve fencer introduction recorded — `side` field required |
+| `"RESERVE"` | Reserve fencer introduction recorded — `side` field required, `fencer_id` and `replaced_id` optional |
+| `"OFFICIALS"` | Who officiated in a bout — `bout_id` and `officials` fields required; see below |
 
 Additional event values may be defined in future revisions without a protocol version change.
+
+### Reporting who officiated
+
+Who referees a bout is often decided at the piste, by the referees themselves. With the optional event `OFFICIALS`, the scoresheet can report it:
+
+```json
+{
+  "protocol":  "OPP2",
+  "version":   "1.0",
+  "seq":       53,
+  "ts":        1715539320456,
+  "slot_id":   "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+  "bout_id":   2,
+  "event":     "OFFICIALS",
+  "officials": [{ "id": "145", "role": "P" }]
+}
+```
+
+- `officials` is the complete list for that bout. Software takes it over in `bouts[].officials` of `software/record`. A later event for the same bout replaces the earlier one.
+- Each `id` MUST be in `officials` of `software/record`. A stand-in who is not in that list is first added by the software, without a `role`.
+
+### Archiving annotations
+
+Annotations refer to bouts, fencers and officials by `id` only. A receiver that archives them SHOULD keep the matching `software/record` with them.
 
 ---
 
@@ -1530,6 +1642,8 @@ Published when a control event occurs. This topic is bidirectional — it carrie
 | `command` | string | M | Command name — see defined values below |
 | `side` | string | O | `"left"` or `"right"` — for side-specific commands |
 | `duration` | integer | O | Duration in seconds — for MEDICAL command only |
+| `fencer_id` | string | O | The fencer who comes in, as in `participants[].id` of `software/record` — for RESERVE command only; see Section 25.7 |
+| `replaced_id` | string | O | The fencer who is replaced, as in `participants[].id` of `software/record` — for RESERVE command only; see Section 25.7 |
 | `reason` | string | O | Why software refused the end — for NAK only; see "NAK reasons" below |
 | `message` | string | O | Short free text for the operator — for NAK only; see "NAK reasons" below |
 
@@ -1543,7 +1657,7 @@ Published when a control event occurs. This topic is bidirectional — it carrie
 | `"NEXT_SLOT"` | scoresheet | Request activation of the next pending slot for this piste. Ignored if the currently active slot still has unconfirmed bouts — see Section 17 |
 | `"PREV_SLOT"` | scoresheet | Request reactivation of the previous slot for this piste. Ignored unless the currently active slot has zero confirmed bouts — see Section 17 |
 | `"MEDICAL"` | apparatus | Medical timeout granted; `side` and `duration` required |
-| `"RESERVE"` | apparatus or scoresheet | Reserve fencer introduction; `side` required |
+| `"RESERVE"` | apparatus or scoresheet | Reserve fencer introduction; `side` required, `fencer_id` and `replaced_id` optional — see Section 25.7 |
 | `"VIDEO_REVIEW_REQUEST"` | apparatus | Fencer requests video review; `side` required |
 | `"ACK"` | software | Approve end of match or round — apparatus goes Ending → Waiting; see Section 25.8 |
 | `"NAK"` | software | Reject end of match or round — apparatus goes Ending → Halt; see Section 25.8 |
@@ -1696,7 +1810,19 @@ The apparatus publishes `apparatus/clock` once per second while the stopwatch is
 
 ### 25.7 Reserve fencer
 
-When the referee introduces a reserve fencer, the apparatus publishes `apparatus/control` with `"command": "RESERVE"` and `"side": "left"` or `"right"`. This signal is valid only in team competitions when a reserve fencer has been declared and has not yet been used. Software responds by updating the fencer assignment for subsequent rounds via `software/fencers`.
+When the referee introduces a reserve fencer, the apparatus or the scoresheet publishes `control` with `"command": "RESERVE"` and `"side": "left"` or `"right"`. `side` gives the side of the team that replaces a fencer. This command is valid only in team matches.
+
+Two optional fields say who is involved. A scoresheet can fill them in, because it reads `software/record`; an apparatus usually cannot.
+
+- `replaced_id` is the fencer who is replaced. A captain can also announce a substitution while a teammate is fencing, so this is not always the fencer on the piste. If it is absent, it is the fencer on the piste on that side.
+- `fencer_id` is the fencer who comes in.
+
+Usually the fencer who comes in is a reserve who has not fenced yet. It can also be the fencer who was replaced earlier: they may come back once, in place of the fencer who replaced them (FIE Organisation Rules, o.99.5). Software knows the substitutions so far and applies the current rules. If `fencer_id` is absent:
+
+- If only one fencer can come in, software takes that fencer.
+- If several can, for example a veteran team with two reserves, software MUST ask its operator and MUST NOT choose by itself.
+
+Software then changes the fencer in the relays concerned, in `software/record` (Section 17), and sends the new fencer to the apparatus with `software/fencers` when such a relay is loaded.
 
 ### 25.8 ACK and NAK handling
 
