@@ -96,7 +96,8 @@ The correspondence between FIE XML elements and Level 3 constructs is as follows
 | `Match` | match | Both pool matches and DE matches |
 | `Tireur` | athlete | Level 3 uses "athlete" to distinguish from the per-piste fencer assignment in Level 2 |
 | `Equipe` | team | Team competitions |
-| `Arbitre` | referee | Under tournament officials |
+| `Arbitre` | referee | The roster is under tournament officials; who referees a match, and in which role, is in the match record |
+| `CategorieFleuret`, `CategorieEpee`, `CategorieSabre` | `category` of a referee | One field per weapon: `F`, `E`, `S` |
 | `Officiel` | official | Under tournament officials |
 | `Deroulement` (status codes) | `status` field values | P, R, F, L, O — see Section 21 |
 | `Statut` (result codes) | `status` field in results | V, D, N, Q, X, DNF, DNS, MED, EXC — see Section 21 |
@@ -340,7 +341,7 @@ Published when the venue is configured and on any change to piste availability. 
 **QoS:** 1
 **Retained:** Yes
 
-Published when the official and referee roster is established and on any change. Carries all referees and officials accredited for the tournament. This is the authoritative roster at tournament scope; individual competition referees (piste assignments) are resolved through match records (Section 18).
+Published when the official and referee roster is established and on any change. Carries all referees and officials accredited for the tournament. This is the authoritative roster at tournament scope. It does not say what a referee does in a match: the same person can be piste referee in one match and video referee in the next. The role is therefore in the match record (Section 18).
 
 ### Payload
 
@@ -365,16 +366,16 @@ Published when the official and referee roster is established and on any change.
   ],
   "referees": [
     {
-      "id":     "r1",
-      "name":   "A. Fischer",
-      "nation": "GER",
-      "role":   "P"
+      "id":       "r1",
+      "name":     "A. Fischer",
+      "nation":   "GER",
+      "category": { "F": "B", "E": "A" }
     },
     {
-      "id":     "r2",
-      "name":   "L. Verdi",
-      "nation": "ITA",
-      "role":   "V"
+      "id":       "r2",
+      "name":     "L. Verdi",
+      "nation":   "ITA",
+      "category": { "E": "A" }
     }
   ]
 }
@@ -396,7 +397,7 @@ Published when the official and referee roster is established and on any change.
 | `referees[].id` | string | M | — | Referee identifier |
 | `referees[].name` | string | M | — | Referee full name |
 | `referees[].nation` | string | M | — | IOC 3-letter nation code |
-| `referees[].role` | string | M | — | Referee role — see Section 21 |
+| `referees[].category` | object | O | — | Level of the referee per weapon. The keys are weapon codes (Section 21.3), the values are strings. The organisation that issues the levels decides what they mean, so a receiver MUST NOT assume a fixed list. A weapon that is absent means that no level is known for it, not that the referee has none. |
 
 ---
 
@@ -839,7 +840,7 @@ For pool phases, this topic is absent — pool match structure is carried throug
 **QoS:** 1
 **Retained:** Yes
 
-Published when a match is created and assigned to a piste, and updated on any status or result change. This is the primary join topic between Level 3 (competition layer) and Level 2 (piste layer). See Section 19 for the complete join semantics.
+Published when a match is created and assigned to a piste, and updated on any change of status, result or referees. This is the primary join topic between Level 3 (competition layer) and Level 2 (piste layer). See Section 19 for the complete join semantics.
 
 Every match in the tournament — pool matches, DE matches, team relay matches — has a record here. The `match_id` is the same identifier used in the pool composition, pool results, and tableau messages.
 
@@ -856,7 +857,10 @@ Every match in the tournament — pool matches, DE matches, team relay matches �
   "phase_type":     "DE",
   "pool_id":        null,
   "piste":          "podium",
-  "referee_id":     "r1",
+  "referees": [
+    { "id": "r1", "role": "P" },
+    { "id": "r2", "role": "V" }
+  ],
   "scheduled":      "14:30",
   "status":         "R",
   "athlete_left_id":  "32",
@@ -881,7 +885,9 @@ Every match in the tournament — pool matches, DE matches, team relay matches �
 | `phase_type` | string | M | — | Phase type — consistent with Level 2 `match` message and Section 13 |
 | `pool_id` | string | O | — | Pool identifier for pool matches; `null` for DE matches |
 | `piste` | string | O | — | Piste assignment — the Level 2 `{piste_id}` for this match. `null` if not yet assigned. |
-| `referee_id` | string | O | — | Referee identifier — must match an entry in the tournament officials roster |
+| `referees` | array | O | — | The referees of this match, see below. Absent if not known. |
+| `referees[].id` | string | M | — | Referee identifier: the `id` of an entry in `referees` of the tournament officials roster (Section 10) |
+| `referees[].role` | string | M | — | Role in this match — see Section 21.6 |
 | `scheduled` | string | O | — | Scheduled start time as `"HH:MM"` |
 | `status` | string | M | `"P"` | Match status — see Section 21 |
 | `athlete_left_id` | string | M | — | Athlete or team on the left side of the piste |
@@ -890,6 +896,15 @@ Every match in the tournament — pool matches, DE matches, team relay matches �
 | `score_left` | integer | O | — | Final score for left athlete or team; `null` until match is complete |
 | `score_right` | integer | O | — | Final score for right athlete or team; `null` until match is complete |
 | `winner_id` | string | O | — | Identifier of the winning athlete or team; `null` until match is complete |
+
+### Referees
+
+Before the match, `referees` is the assignment. Once it is known who actually refereed, it contains those referees.
+
+- There is no maximum number of referees, and every role can occur in every phase, for example a video referee in a pool.
+- Several entries with role `"P"` mean that these referees share the work, for example the matches of a pool or the bouts of a team match, and that it is not known, or not yet decided, who does what. They do not alternate in a fixed order, so a receiver MUST NOT derive one from the order of the entries.
+- If it is assigned or known who is the piste referee of this match, only that referee has an entry with role `"P"`. For example, the software can already assign the matches of a pool for which only one of two referees is neutral.
+- A referee can have more than one entry, each with a different role. This happens in a team match, which has a single match record, when two referees alternate between piste and video.
 
 ---
 
@@ -1023,11 +1038,13 @@ These values are identical to the `weapon` field in Level 2 match messages (Sect
 
 ### 21.6 Referee role
 
+Used in the match record (Section 18).
+
 | Value | FIE XML (`RoleArbitre`) | Meaning |
 |-------|------------------------|---------|
 | `"P"` | P | Piste referee |
-| `"A"` | A | Assistant referee |
-| `"V"` | V | Video official |
+| `"A"` | A | Assistant referee: one of the two judges who assist the piste referee (FIE Technical Rules, t.48) |
+| `"V"` | V | Video referee |
 
 ### 21.7 Official role
 
